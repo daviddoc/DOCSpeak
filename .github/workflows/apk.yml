@@ -1,0 +1,28 @@
+name: APK
+# Solo a mano: compila la APK sin firmar y la deja como artefacto y en la versión indicada.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Etiqueta de la versión (p. ej. v1.0)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pruebas del normalizador
+        run: |
+          javac -encoding UTF-8 -d /tmp/o app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpanishNormalizer.java test/SpanishNormalizerTest.java
+          java -Dfile.encoding=UTF-8 -cp /tmp/o SpanishNormalizerTest
+      - run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+      - run: cp app/build/outputs/apk/release/*unsigned.apk DOCSpeak-sin-firmar.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: DOCSpeak-sin-firmar, path: DOCSpeak-sin-firmar.apk }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "${{ inputs.version }}" DOCSpeak-sin-firmar.apk --draft --target "$GITHUB_SHA" --title "DOCSpeak ${{ inputs.version }}"
