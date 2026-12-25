@@ -37,7 +37,7 @@ object Player {
     fun sample(context: Context, v: VoiceInfo) {
         stop()
         val mine = turn
-        media = MediaPlayer.create(context.applicationContext, v.sample)?.apply {
+        media = MediaPlayer.create(context.applicationContext, v.sample ?: return)?.apply {
             setOnCompletionListener { if (mine == turn) stop() }
             start()
         }

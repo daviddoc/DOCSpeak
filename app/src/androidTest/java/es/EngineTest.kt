@@ -23,14 +23,14 @@ import java.util.concurrent.TimeUnit
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class EngineTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
-    private fun voice(id: String) = Voices.byId(id)!!
+    private fun voice(id: String) = Voices.byId(context, id)!!
 
     private fun download(id: String) {
         val v = voice(id)
         if (Voices.isInstalled(context, v)) return
         val done = CountDownLatch(1)
         Downloads.start(context, v) { done.countDown() }
-        assertTrue("descarga de $id: ${Downloads.active[v.folder]}", done.await(240, TimeUnit.SECONDS))
+        assertTrue("descarga de $id: ${Downloads.active[v.folder]}", done.await(300, TimeUnit.SECONDS))
     }
 
     @Test fun a_migrates11() {
@@ -92,6 +92,58 @@ class EngineTest {
         Log.i(TAG, "Escuchar: ${System.currentTimeMillis() - t} ms, error=${Player.error}")
         assertEquals(null, Player.error)
         assertTrue("ha sonado", System.currentTimeMillis() - t > 1200)
+    }
+
+    @Test fun e_otherEngines() {
+        listOf("dii", "pocket_f", "supertonic", "kokoro_dora").forEach { id ->
+            download(id)
+            val v = voice(id)
+            fun seconds(speed: Float): Double {
+                Prefs(context).setSpeed(v, speed)
+                var n = 0
+                Engine.speak(context, "Son las diez y media. ¿Vienes a la plaza?", v, 1f, 1f) { n += it.size; true }
+                return n.toDouble() / Engine.load(context, v).sampleRate()
+            }
+            val t = System.currentTimeMillis()
+            val normal = seconds(1f)
+            val ms = System.currentTimeMillis() - t
+            val fast = seconds(1.6f)
+            Prefs(context).setSpeed(v, 1f)
+            Log.i(TAG, "$id: $normal s en $ms ms; a 1,6x $fast s")
+            assertTrue("$id $normal", normal in 1.8..7.0)
+            assertTrue("$id no acelera: $normal -> $fast", fast < normal * 0.8)
+        }
+    }
+
+    @Test fun f_importsModels() {
+        val dir = File(context.getExternalFilesDir(null), "imp").apply { mkdirs() }
+        fun get(url: String, name: String) = File(dir, name).also { f -> java.net.URL(url).openStream().use { i -> f.outputStream().use { i.copyTo(it) } } }
+        val hf = "https://huggingface.co/Dancenteno/voz-mateo-piper/resolve/main/es_ES-mateo-mejor_mos-medium.onnx"
+        val pack = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-carlfm-x_low.tar.bz2"
+        val cases = listOf(
+            listOf(get(hf, "es_ES-mateo-mejor_mos-medium.onnx"), get("$hf.json", "es_ES-mateo-mejor_mos-medium.onnx.json")),
+            listOf(get(pack, "vits-piper-es_ES-carlfm-x_low.tar.bz2")),
+        )
+        for (files in cases) {
+            val done = CountDownLatch(1)
+            var id = ""
+            Downloads.import(context, files.map { android.net.Uri.fromFile(it) }) { id = it; done.countDown() }
+            assertTrue("importar ${files[0].name}: ${Downloads.active[Downloads.IMPORT]}", done.await(90, TimeUnit.SECONDS))
+            val v = voice(id)
+            var n = 0
+            Engine.speak(context, "Hola, esto es una prueba.", v, 1f, 1f) { n += it.size; true }
+            Log.i(TAG, "importada ${v.name} (${v.detail}, ${v.megabytes} MB): $n muestras")
+            assertTrue(n > 15000)
+            Voices.delete(context, v)
+        }
+        // Algo que no es un modelo se rechaza con un motivo y no deja restos.
+        val junk = File(dir, "nota.txt").apply { writeText("hola") }
+        Downloads.import(context, listOf(android.net.Uri.fromFile(junk))) {}
+        val t = System.currentTimeMillis()
+        while (Downloads.active[Downloads.IMPORT]?.failed != true && System.currentTimeMillis() - t < 10_000) Thread.sleep(50)
+        assertTrue(Downloads.active[Downloads.IMPORT]?.error.orEmpty().startsWith("No lo reconozco"))
+        assertTrue(Voices.root(context).listFiles()!!.none { it.name.startsWith(Voices.IMPORTED) })
+        dir.deleteRecursively()
     }
 
     @Test fun c_toneAndSpeed() {

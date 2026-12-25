@@ -13,8 +13,8 @@ android {
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -71,6 +71,7 @@ dependencies {
     implementation("com.github.k2-fsa:sherpa-onnx:v1.13.8") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("androidx.work:work-runtime-ktx:2.10.2")
 
     testImplementation("junit:junit:4.13.2")

@@ -19,6 +19,43 @@ public final class Resampler {
         return y;
     }
 
+    /**
+     * Cambia la velocidad sin cambiar el tono (WSOLA): solapa ventanas de 40 ms y busca en cada
+     * salto el punto donde la onda encaja mejor. speed 2 = la mitad de duración.
+     */
+    public static float[] stretch(float[] x, float speed, int rate) {
+        int win = rate / 25 / 2 * 2, hop = win / 2, seek = rate / 100;
+        if (Math.abs(speed - 1f) < 0.02f || x.length < win * 3) return x;
+        int frames = (int) ((x.length - win - 2 * seek) / (hop * speed));
+        if (frames < 2) return x;
+        float[] y = new float[frames * hop + win];
+        int prev = 0;
+        for (int f = 0; f < frames; f++) {
+            int at = Math.round(f * hop * speed);
+            if (f > 0) {
+                int natural = prev + hop, best = at;
+                double max = -Double.MAX_VALUE;
+                for (int c = Math.max(0, at - seek); c <= at + seek && c + win < x.length && natural + hop < x.length; c += 2) {
+                    double dot = 0, energy = 1e-6;
+                    for (int i = 0; i < hop; i += 4) {
+                        dot += x[c + i] * x[natural + i];
+                        energy += x[c + i] * x[c + i];
+                    }
+                    double score = dot / Math.sqrt(energy);
+                    if (score > max) { max = score; best = c; }
+                }
+                at = best;
+            }
+            for (int i = 0; i < win && at + i < x.length; i++) {
+                float w = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * i / win);
+                if (f == 0 && i < hop) w = 1;
+                y[f * hop + i] += w * x[at + i];
+            }
+            prev = at;
+        }
+        return y;
+    }
+
     /** A 16 bits, recortando los picos en lugar de dejar que den la vuelta. */
     public static byte[] pcm16(float[] x) {
         byte[] b = new byte[x.length * 2];

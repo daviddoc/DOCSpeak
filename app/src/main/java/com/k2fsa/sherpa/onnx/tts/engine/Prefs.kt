@@ -32,6 +32,10 @@ class Prefs(context: Context) {
     fun tone(v: VoiceInfo) = p.getFloat("tono_${v.id}", 1f)
     fun setTone(v: VoiceInfo, x: Float) = p.edit().putFloat("tono_${v.id}", x).apply()
 
+    /** Número de voz en los modelos que traen varias. */
+    fun speaker(v: VoiceInfo) = p.getInt("numero_${v.id}", v.sid)
+    fun setSpeaker(v: VoiceInfo, x: Int) = p.edit().putInt("numero_${v.id}", x).apply()
+
     fun volume(v: VoiceInfo) = p.getFloat("volumen_${v.id}", 1f)
     fun setVolume(v: VoiceInfo, x: Float) = p.edit().putFloat("volumen_${v.id}", x).apply()
 
@@ -47,8 +51,8 @@ class Prefs(context: Context) {
                 context.openOrCreateDatabase("Languages.db", Context.MODE_PRIVATE, null).use { db ->
                     db.rawQuery("SELECT ModelName, Country, SpeakerID, Speed, Volume FROM Languages WHERE Language='spa'", null).use { c ->
                         while (c.moveToNext()) {
-                            var v = Voices.byId(known[c.getString(0)]) ?: continue
-                            if (v.folder == "sharvard" && c.getInt(2) == 0) v = Voices.byId("sharvard_m")!!
+                            var v = Voices.byId(context, known[c.getString(0)]) ?: continue
+                            if (v.folder == "sharvard" && c.getInt(2) == 0) v = Voices.byId(context, "sharvard_m")!!
                             val old = File(context.getExternalFilesDir(null), "spa" + (c.getString(1) ?: ""))
                             val new = Voices.dir(context, v)
                             if (!old.isDirectory || new.exists()) continue

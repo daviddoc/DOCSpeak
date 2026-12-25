@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +23,13 @@ class MainActivity : ComponentActivity() {
     /** Sube cada vez que cambia algo guardado, para releerlo. */
     private var revision by mutableIntStateOf(0)
     private var isDefaultEngine by mutableStateOf(true)
+
+    /** El selector de archivos de Android. Para Piper hay que marcar dos: el .onnx y el .onnx.json. */
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) Downloads.import(this, uris) { id ->
+            runOnUiThread { Prefs(this).activeVoice = id; revision++ }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,12 +64,14 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         val active = Voices.active(this)
         return UiState(
-            voices = Voices.all.map { v ->
+            voices = Voices.all(this).map { v ->
                 VoiceRow(v, Voices.isInstalled(this, v), v.id == active?.id, Downloads.active[v.folder])
             },
             active = active,
             speed = active?.let(prefs::speed) ?: 1f,
             tone = active?.let(prefs::tone) ?: 1f,
+            speaker = active?.let(prefs::speaker) ?: 0,
+            importing = Downloads.active[Downloads.IMPORT],
             volume = active?.let(prefs::volume) ?: 1f,
             normalize = prefs.normalize,
             obeyReader = prefs.obeyReader,
@@ -86,10 +96,13 @@ class MainActivity : ComponentActivity() {
             onChoose = { v -> change { prefs.activeVoice = v.id } },
             onDownload = { v ->
                 Downloads.start(this, v) {
-                    runOnUiThread { change { if (Voices.byId(prefs.activeVoice) == null) prefs.activeVoice = v.id } }
+                    runOnUiThread { change { if (Voices.byId(this, prefs.activeVoice) == null) prefs.activeVoice = v.id } }
                 }
             },
-            onCancel = Downloads::cancel,
+            onCancel = { Downloads.cancel(it.folder) },
+            onImport = { picker.launch(arrayOf("*/*")) },
+            onCancelImport = { Downloads.cancel(Downloads.IMPORT) },
+            onSpeaker = { x -> Voices.active(this)?.let { change { prefs.setSpeaker(it, x) } } },
             onDelete = { v -> change { Player.stop(); Voices.delete(this, v) } },
             onSpeed = { x -> Voices.active(this)?.let { change { prefs.setSpeed(it, x) } } },
             onTone = { x -> Voices.active(this)?.let { change { prefs.setTone(it, x) } } },

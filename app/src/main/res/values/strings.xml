@@ -33,9 +33,18 @@
     <string name="voices_text">Escucha la muestra antes de descargar. Toca una instalada para usarla.</string>
     <string name="installed">Instaladas</string>
     <string name="available">Para descargar</string>
+    <string name="engines">Otros motores</string>
+    <string name="engines_text">Pocket copia el acento de una voz de España. Las lentas pueden hacer pausas entre frases, según el móvil.</string>
+    <string name="own">Tus modelos</string>
+    <string name="own_text">Un paquete de sherpa-onnx (Piper, Coqui, Kokoro, Supertonic o Pocket) o, para una voz suelta de Piper, sus dos archivos a la vez: .onnx y .onnx.json.</string>
+    <string name="import_model">Importar un modelo</string>
+    <string name="importing">Importando: %1$d MB. Cancelar</string>
+    <string name="import_error">No se ha podido importar: %1$s</string>
+    <string name="delete_imported">Se liberan %1$d MB. Para recuperarla tendrás que importarla otra vez.</string>
+    <string name="speaker">Voz número</string>
     <string name="in_use">En uso</string>
     <string name="downloading">Descargando: %1$d de %2$d MB</string>
-    <string name="download_error">No se ha podido descargar. Inténtalo de nuevo.</string>
+    <string name="download_error">No se ha podido descargar: %1$s</string>
     <string name="play_sample">Escuchar la muestra de %1$s</string>
     <string name="stop_sample">Parar la muestra de %1$s</string>
     <string name="download_voice">Descargar %1$s</string>
@@ -43,11 +52,11 @@
     <string name="delete_voice">Borrar %1$s</string>
     <string name="delete_title">Borrar %1$s</string>
     <string name="delete_text">Se liberan %1$d MB. Puedes volver a descargarla cuando quieras.</string>
-    <string name="delete_shared">Se liberan %1$d MB. Las dos voces Sharvard van en el mismo archivo, así que se borran juntas.</string>
+    <string name="delete_shared">Se liberan %1$d MB. Sus %2$d voces van en el mismo modelo, así que se borran juntas.</string>
     <string name="delete">Borrar</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Cerrar</string>
     <string name="back">Volver</string>
     <string name="about">Acerca de</string>
-    <string name="credits">Software libre (GPLv3), derivado de SherpaTTS, de woheller69. Usa sherpa-onnx (Apache 2.0) y eSpeak NG (GPLv3). Código en github.com/daviddoc/DOCSpeak.\n\nVoces:\n• Laura y Alejandro: centro HiTZ, UPV/EHU (Apache 2.0).\n• Sabina: voz sintética de Daniel Centeno (Apache 2.0).\n• Coqui: Coqui TTS con el corpus CSS10.\n• Davefx: proyecto Piper (CC0).\n• Sharvard: proyecto Piper, corpus Sharvard (CC BY 3.0).\n\nInterfaz: Ink Design System. Tipografía: Public Sans.</string>
+    <string name="credits">Software libre (GPLv3), derivado de SherpaTTS, de woheller69. Usa sherpa-onnx (Apache 2.0) y eSpeak NG (GPLv3). Código en github.com/daviddoc/DOCSpeak.\n\nVoces:\n• Laura y Alejandro: centro HiTZ, UPV/EHU (Apache 2.0).\n• Sabina: voz sintética de Daniel Centeno (Apache 2.0).\n• Bruno: voz sintética de Daniel Centeno (Apache 2.0).\n• Dii: TigreGotico y OpenVoiceOS (CC BY-NC-ND 4.0).\n• Carlfm: friyin, con el corpus de carlfm01 (dominio público).\n• Coqui: Coqui TTS con el corpus CSS10.\n• Davefx: proyecto Piper (CC0).\n• Sharvard: proyecto Piper, corpus Sharvard (CC BY 3.0).\n• Pocket TTS: Kyutai, adaptado por Duf-1 (CC BY 4.0).\n• Supertonic: Supertone (OpenRAIL-M).\n• Kokoro: hexgrad (Apache 2.0).\n\nImporta solo voces que tengas permiso para usar.\n\nInterfaz: Ink Design System. Tipografía: Public Sans.</string>
 </resources>

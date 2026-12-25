@@ -76,6 +76,8 @@ data class UiState(
     val speed: Float = 1f,
     val tone: Float = 1f,
     val volume: Float = 1f,
+    val speaker: Int = 0,
+    val importing: Progress? = null,
     val normalize: Boolean = true,
     val obeyReader: Boolean = true,
     val preload: Boolean = false,
@@ -95,6 +97,9 @@ class Actions(
     val onChoose: (VoiceInfo) -> Unit = {},
     val onDownload: (VoiceInfo) -> Unit = {},
     val onCancel: (VoiceInfo) -> Unit = {},
+    val onImport: () -> Unit = {},
+    val onCancelImport: () -> Unit = {},
+    val onSpeaker: (Int) -> Unit = {},
     val onDelete: (VoiceInfo) -> Unit = {},
     val onSpeed: (Float) -> Unit = {},
     val onTone: (Float) -> Unit = {},
@@ -157,7 +162,7 @@ fun HomeScreen(state: UiState, actions: Actions) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(v.name, style = InkTheme.typography.display)
-                        Text("${v.gender} · ${v.style}", style = InkTheme.typography.subtitle)
+                        Text("${v.detail}", style = InkTheme.typography.subtitle)
                     }
                     Text(stringResource(R.string.change), style = InkTheme.typography.button)
                 }
@@ -184,6 +189,10 @@ fun HomeScreen(state: UiState, actions: Actions) {
             )
 
             InkSectionHeader(stringResource(R.string.adjust, v.name), Modifier.padding(top = 8.dp))
+            if (v.speakers > 1) InkSlider(
+                stringResource(R.string.speaker), state.speaker + 1f, 1f..v.speakers.toFloat(),
+                { "${it.roundToInt()} de ${v.speakers}" }, { actions.onSpeaker(it.roundToInt() - 1) }, whole = true,
+            )
             InkSlider(stringResource(R.string.speed), state.speed, 0.5f..2f, { factor(it) }, actions.onSpeed)
             InkSlider(stringResource(R.string.tone), state.tone, 0.8f..1.25f, { percent(it) }, actions.onTone)
             ToneChips(state.tone, actions.onTone)
@@ -234,6 +243,7 @@ private fun percent(x: Float): String {
 @Composable
 private fun InkSlider(
     title: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onChange: (Float) -> Unit,
+    whole: Boolean = false,
 ) {
     // Mientras se arrastra manda el valor local; se guarda al soltar.
     var x by remember(value) { mutableFloatStateOf(value) }
@@ -244,7 +254,7 @@ private fun InkSlider(
             Text(show(x), style = InkTheme.typography.body, color = ink.inkSecondary)
         }
         Slider(
-            value = x, onValueChange = { x = (it * 100).roundToInt() / 100f }, valueRange = range,
+            value = x, onValueChange = { x = if (whole) it.roundToInt().toFloat() else (it * 100).roundToInt() / 100f }, valueRange = range,
             onValueChangeFinished = { onChange(x) },
             modifier = Modifier.semantics { contentDescription = title; stateDescription = show(x) },
             thumb = { Box(Modifier.size(20.dp).background(ink.ink, CircleShape)) },
@@ -264,7 +274,8 @@ private fun InkSlider(
 @Composable
 fun CatalogScreen(state: UiState, actions: Actions) {
     var deleting by remember { mutableStateOf<VoiceInfo?>(null) }
-    val (mine, others) = state.voices.partition { it.installed }
+    val (mine, rest) = state.voices.partition { it.installed }
+    val (others, engines) = rest.partition { it.voice.fromSpain }
     InkScreenScaffold(
         topBar = {
             InkPageHeader(
@@ -286,6 +297,24 @@ fun CatalogScreen(state: UiState, actions: Actions) {
                 InkSectionHeader(stringResource(R.string.available), Modifier.padding(top = 8.dp))
                 VoiceList(others, state.playing, actions) { deleting = it }
             }
+            if (engines.isNotEmpty()) {
+                InkSectionHeader(stringResource(R.string.engines), Modifier.padding(top = 8.dp))
+                Note(stringResource(R.string.engines_text))
+                VoiceList(engines, state.playing, actions) { deleting = it }
+            }
+            InkSectionHeader(stringResource(R.string.own), Modifier.padding(top = 8.dp))
+            Note(stringResource(R.string.own_text))
+            val p = state.importing
+            if (p?.failed == true) Text(
+                stringResource(R.string.import_error, p.error.orEmpty()), style = InkTheme.typography.subtitle, color = InkTheme.colors.error,
+                modifier = Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 4.dp),
+            )
+            val busy = p != null && !p.failed
+            InkOutlinedButton(
+                if (busy) stringResource(R.string.importing, p!!.done / 1_048_576) else stringResource(R.string.import_model),
+                if (busy) actions.onCancelImport else actions.onImport,
+                Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 8.dp),
+            )
         }
     }
     deleting?.let { v ->
@@ -294,14 +323,24 @@ fun CatalogScreen(state: UiState, actions: Actions) {
             dismissText = stringResource(R.string.cancel), confirmText = stringResource(R.string.delete),
             onConfirm = { deleting = null; actions.onDelete(v) },
         ) {
-            val shared = state.voices.any { it.voice.folder == v.folder && it.voice.id != v.id }
+            val shared = state.voices.count { it.voice.folder == v.folder }
             Text(
-                stringResource(if (shared) R.string.delete_shared else R.string.delete_text, v.megabytes),
+                when {
+                    v.source is Source.Imported -> stringResource(R.string.delete_imported, v.megabytes)
+                    shared > 1 -> stringResource(R.string.delete_shared, v.megabytes, shared)
+                    else -> stringResource(R.string.delete_text, v.megabytes)
+                },
                 style = InkTheme.typography.body,
             )
         }
     }
 }
+
+@Composable
+private fun Note(text: String) = Text(
+    text, style = InkTheme.typography.subtitle,
+    modifier = Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 4.dp),
+)
 
 @Composable
 private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, onDelete: (VoiceInfo) -> Unit) {
@@ -326,8 +365,8 @@ private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, 
                 val p = row.progress
                 Text(
                     when {
-                        p == null -> "${v.gender} · ${v.style} · ${v.megabytes} MB"
-                        p.failed -> stringResource(R.string.download_error)
+                        p == null -> "${v.detail} · ${v.megabytes} MB"
+                        p.failed -> stringResource(R.string.download_error, p.error.orEmpty())
                         else -> stringResource(R.string.downloading, p.done / 1_048_576, p.total / 1_048_576)
                     },
                     style = InkTheme.typography.subtitle,
@@ -342,7 +381,7 @@ private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, 
             }
             Spacer(Modifier.width(8.dp))
             val sounding = playing == v.id
-            InkIconButton(
+            if (v.sample != null) InkIconButton(
                 if (sounding) StopIcon else Icons.Rounded.PlayArrow,
                 stringResource(if (sounding) R.string.stop_sample else R.string.play_sample, v.name),
                 { if (sounding) actions.onStop() else actions.onSample(v) }, inverted = sounding,

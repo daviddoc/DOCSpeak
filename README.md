@@ -2,7 +2,8 @@
 
 Motor de texto a voz para Android, sin conexión y con voces en español de España. Derivado de [SherpaTTS](https://github.com/woheller69/ttsengine) 3.5 (© woheller69, GPLv3).
 
-- **Voces:** siete, con muestra para escuchar antes de descargar. Otras apps pueden elegir cualquiera de las instaladas; la llamada «DOCSpeak» es la elegida en la app.
+- **Voces:** diez de España, más Pocket TTS, Supertonic y Kokoro, con muestra para escuchar antes de descargar. Otras apps pueden elegir cualquiera de las instaladas; la llamada «DOCSpeak» es la elegida en la app.
+- **Importar:** paquetes de sherpa-onnx o voces sueltas de Piper (`ModelFiles.kt` las reconoce y las prepara).
 - **Texto:** `SpanishNormalizer.java` escribe en letra cifras, fechas, horas, importes, unidades, ordinales, números romanos, abreviaturas y siglas.
 - **Laura y Alejandro:** `SpanishPhonemizer.java` pasa el texto a sus fonemas.
 - **Interfaz:** Ink Design System (`docs/DESIGN_SYSTEM.md`).
