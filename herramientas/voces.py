@@ -2,7 +2,7 @@
 
 Uso: python herramientas/voces.py SALIDA   ->  SALIDA/<voz>.onnx y SALIDA/<voz>.tokens.txt
 
-- Piper (Alba, Sabina): añade los metadatos y saca tokens.txt del .json.
+- Piper (Sabina): añade los metadatos y saca tokens.txt del .json.
 - HiTZ (Laura, Alejandro): además adapta la entrada «scales», de [lote, 3] a [3]. Los tokens usan los
   alias de SpanishPhonemizer.java, porque sherpa-onnx pasa el texto a minúsculas.
 Todas tienen licencia Apache 2.0 (ver VOCES.md).
@@ -12,7 +12,7 @@ import onnx
 from onnx import TensorProto, helper
 
 HF = "https://huggingface.co/"
-PIPER = {v: f"{HF}Dancenteno/voz-{v}-piper/resolve/main/es_ES-{v}-mejor_mos-medium.onnx" for v in ("alba", "sabina")}
+PIPER = {v: f"{HF}Dancenteno/voz-{v}-piper/resolve/main/es_ES-{v}-mejor_mos-medium.onnx" for v in ("sabina",)}
 HITZ = {v: f"{HF}Phoonnx/vits-es_es-{v}-ahotts/resolve/main/" for v in ("laura", "alejandro")}
 PHONES, ALIAS = "AEIOUCðɡɣɾʎʝβθɲ", "áéíóúçďĝğŕļýьþñ"
 

@@ -56,7 +56,7 @@ class ScreenshotTest {
     }
 
     @Test fun homeDark() = show("3 principal oscuro", dark = true) {
-        HomeScreen(state("alba").copy(isDefaultEngine = false, tone = 0.9f, playing = Player.TEXT), Actions())
+        HomeScreen(state("davefx").copy(isDefaultEngine = false, tone = 0.9f, playing = Player.TEXT), Actions())
     }
 
     @Test fun empty() = show("4 sin voces") { HomeScreen(state(), Actions()) }
@@ -66,7 +66,7 @@ class ScreenshotTest {
         val s = state("laura", "css10")
         val rows = s.voices.map {
             when (it.voice.id) {
-                "alba" -> it.copy(progress = Progress(31L shl 20, 61L shl 20))
+                "davefx" -> it.copy(progress = Progress(31L shl 20, 61L shl 20))
                 "sabina" -> it.copy(progress = Progress(0, 1, failed = true))
                 else -> it
             }

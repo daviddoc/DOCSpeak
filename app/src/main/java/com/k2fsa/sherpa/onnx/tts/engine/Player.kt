@@ -20,7 +20,7 @@ object Player {
     /** [TEXT], el id de la voz cuya muestra suena, o null. */
     var playing by mutableStateOf<String?>(null)
         private set
-    var error by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
         private set
 
     @Volatile
@@ -46,7 +46,7 @@ object Player {
 
     fun text(context: Context, text: String, v: VoiceInfo) {
         stop()
-        error = false
+        error = null
         playing = TEXT
         val mine = turn
         val app = context.applicationContext
@@ -71,13 +71,16 @@ object Player {
                 while (mine == turn && waited < 700) { Thread.sleep(50); waited += 50 }
             } catch (e: Throwable) {
                 Log.e(TAG, "Prueba con ${v.id}", e)
-                error = true
+                error = e.message ?: e.javaClass.simpleName
             } finally {
                 track?.release()
                 Handler(Looper.getMainLooper()).post { if (mine == turn) playing = null }
             }
         }
     }
+
+    /** Medio segundo o el mínimo del móvil. Siempre múltiplo de 4, lo que ocupa una muestra: si no, Android lo rechaza. */
+    internal fun bufferBytes(min: Int, rate: Int): Int = (maxOf(min, rate * 2) + 3) / 4 * 4
 
     private fun newTrack(rate: Int): AudioTrack {
         val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
@@ -90,6 +93,6 @@ object Player {
                 AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
             )
-            .setBufferSizeInBytes(maxOf(min, rate)).build()
+            .setBufferSizeInBytes(bufferBytes(min, rate)).build()
     }
 }

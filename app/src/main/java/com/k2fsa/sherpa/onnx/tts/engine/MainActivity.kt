@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Prefs.migrate(this)
+        Voices.removeRetired(this)
         setContent {
             InkDesignTheme(fontFamily = DocFont) {
                 var catalog by rememberSaveable { mutableStateOf(false) }

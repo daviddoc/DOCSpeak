@@ -40,7 +40,6 @@ object Voices {
     val all: List<VoiceInfo> = listOf(
         voice("laura", "Laura", "Mujer", "Voz real, de HiTZ", 108, Kind.HITZ, own("laura"), R.raw.laura),
         voice("alejandro", "Alejandro", "Hombre", "Voz real, de HiTZ", 108, Kind.HITZ, own("alejandro"), R.raw.alejandro),
-        voice("alba", "Alba", "Mujer", "Cálida, de audiolibro", 61, Kind.PIPER, own("alba"), R.raw.alba),
         voice("sabina", "Sabina", "Mujer", "Grave y pausada", 61, Kind.PIPER, own("sabina"), R.raw.sabina),
         voice("css10", "Coqui", "Hombre", "La de siempre", 68, Kind.COQUI, k2("vits-coqui-es-css10", "model.onnx"), R.raw.css10),
         voice("davefx", "Davefx", "Hombre", "Clara y ligera", 60, Kind.PIPER,
@@ -65,6 +64,12 @@ object Voices {
         val chosen = byId(Prefs(context).activeVoice)
         if (chosen != null && isInstalled(context, chosen)) return chosen
         return installed(context).firstOrNull()
+    }
+
+    /** Borra las voces descargadas que ya no están en el catálogo (Alba: salió de la 1.2 porque sesea). */
+    fun removeRetired(context: Context) {
+        val valid = all.map { it.folder }.toSet()
+        File(context.getExternalFilesDir(null), "voces").listFiles()?.forEach { if (it.name !in valid) it.deleteRecursively() }
     }
 
     fun delete(context: Context, v: VoiceInfo) {

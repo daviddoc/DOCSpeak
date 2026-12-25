@@ -82,7 +82,7 @@ data class UiState(
     val isDefaultEngine: Boolean = true,
     val text: String = "",
     val playing: String? = null,
-    val error: Boolean = false,
+    val error: String? = null,
     val version: String = "",
 )
 
@@ -178,8 +178,8 @@ fun HomeScreen(state: UiState, actions: Actions) {
                 )
                 if (state.text.isEmpty()) Text(label, style = InkTheme.typography.body, color = InkTheme.colors.inkMuted)
             }
-            if (state.error) Text(
-                stringResource(R.string.play_error), style = InkTheme.typography.subtitle, color = InkTheme.colors.error,
+            if (state.error != null) Text(
+                stringResource(R.string.play_error, state.error), style = InkTheme.typography.subtitle, color = InkTheme.colors.error,
                 modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
             )
 

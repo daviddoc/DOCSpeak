@@ -49,7 +49,7 @@ class EngineTest {
     }
 
     @Test fun b_readsThroughAndroid() {
-        listOf("laura", "alba", "sharvard_f").forEach(::download)
+        listOf("laura", "davefx", "sharvard_f").forEach(::download)
         val ready = CountDownLatch(1)
         var status = -1
         val tts = TextToSpeech(context, { status = it; ready.countDown() }, context.packageName)
@@ -57,11 +57,11 @@ class EngineTest {
         assertEquals(TextToSpeech.SUCCESS, status)
         val names = tts.voices.map { it.name }
         Log.i(TAG, "Voces que ve Android: $names")
-        assertTrue("$names", names.containsAll(listOf("DOCSpeak", "Laura", "Coqui", "Alba", "Sharvard mujer", "Sharvard hombre")))
+        assertTrue("$names", names.containsAll(listOf("DOCSpeak", "Laura", "Coqui", "Davefx", "Sharvard mujer", "Sharvard hombre")))
 
         val out = File(context.getExternalFilesDir(null), "pruebas").apply { mkdirs() }
         val text = "El CFIE abre el 24/12/2026 a las 10:30 h y cuesta 3,50 €. ¿Vienes?"
-        for (name in listOf("DOCSpeak", "Laura", "Alba", "Sharvard mujer")) {
+        for (name in listOf("DOCSpeak", "Laura", "Davefx", "Sharvard mujer")) {
             assertEquals(TextToSpeech.SUCCESS, tts.setVoice(tts.voices.first { it.name == name }))
             val file = File(out, "$name.wav")
             val end = CountDownLatch(1)
@@ -81,8 +81,21 @@ class EngineTest {
         tts.shutdown()
     }
 
+ /** El botón «Escuchar» de la app, que no pasa por el servicio de Android. */
+    @Test fun d_playsInsideTheApp() {
+        for (rate in listOf(16000, 22050, 44100)) for (min in listOf(1, 3528, 14112, 90001))
+            assertEquals(0, Player.bufferBytes(min, rate) % 4)
+        val main = InstrumentationRegistry.getInstrumentation()
+        val t = System.currentTimeMillis()
+        main.runOnMainSync { Player.text(context, "Uno, dos, tres, cuatro y cinco.", voice("davefx")) }
+        while (Player.playing != null && System.currentTimeMillis() - t < 60_000) Thread.sleep(50)
+        Log.i(TAG, "Escuchar: ${System.currentTimeMillis() - t} ms, error=${Player.error}")
+        assertEquals(null, Player.error)
+        assertTrue("ha sonado", System.currentTimeMillis() - t > 1200)
+    }
+
     @Test fun c_toneAndSpeed() {
-        val v = voice("alba")
+        val v = voice("davefx")
         fun length(): Int { var n = 0; Engine.speak(context, "Uno, dos y tres.", v, 1f, 1f) { n += it.size; true }; return n }
         val normal = length()
         Prefs(context).setTone(v, 0.9f)

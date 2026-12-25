@@ -8,7 +8,7 @@
     <string name="test_hint">Escribe algo para escucharlo</string>
     <string name="listen">Escuchar</string>
     <string name="stop">Parar</string>
-    <string name="play_error">No se ha podido leer con esta voz. Bórrala y vuelve a descargarla.</string>
+    <string name="play_error">No se ha podido reproducir. Detalle: %1$s</string>
     <string name="adjust">Ajustes de %1$s</string>
     <string name="speed">Velocidad</string>
     <string name="tone">Tono</string>
@@ -49,5 +49,5 @@
     <string name="close">Cerrar</string>
     <string name="back">Volver</string>
     <string name="about">Acerca de</string>
-    <string name="credits">Software libre (GPLv3), derivado de SherpaTTS, de woheller69. Usa sherpa-onnx (Apache 2.0) y eSpeak NG (GPLv3). Código en github.com/daviddoc/DOCSpeak.\n\nVoces:\n• Laura y Alejandro: centro HiTZ, UPV/EHU (Apache 2.0).\n• Alba y Sabina: voces sintéticas de Daniel Centeno (Apache 2.0).\n• Coqui: Coqui TTS con el corpus CSS10.\n• Davefx: proyecto Piper (CC0).\n• Sharvard: proyecto Piper, corpus Sharvard (CC BY 3.0).\n\nInterfaz: Ink Design System. Tipografía: Public Sans.</string>
+    <string name="credits">Software libre (GPLv3), derivado de SherpaTTS, de woheller69. Usa sherpa-onnx (Apache 2.0) y eSpeak NG (GPLv3). Código en github.com/daviddoc/DOCSpeak.\n\nVoces:\n• Laura y Alejandro: centro HiTZ, UPV/EHU (Apache 2.0).\n• Sabina: voz sintética de Daniel Centeno (Apache 2.0).\n• Coqui: Coqui TTS con el corpus CSS10.\n• Davefx: proyecto Piper (CC0).\n• Sharvard: proyecto Piper, corpus Sharvard (CC BY 3.0).\n\nInterfaz: Ink Design System. Tipografía: Public Sans.</string>
 </resources>
