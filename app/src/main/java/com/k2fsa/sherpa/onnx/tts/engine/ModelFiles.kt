@@ -17,7 +17,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.RandomAccessFile
 
 /** Reconoce, prepara y descomprime los modelos según los archivos que traen. */
 object ModelFiles {
@@ -86,7 +85,8 @@ object ModelFiles {
         val rate = j.getJSONObject("audio").getInt("sample_rate")
         val speakers = j.optInt("num_speakers", 1).coerceAtLeast(1)
         val voice = j.optJSONObject("espeak")?.optString("voice").orEmpty().ifEmpty { "es" }
-        if (!hasMetadata(onnx)) appendMetadata(
+        // Aunque ya traiga alguno (a Dii le falta «language»): si un dato se repite, vale el último.
+        appendMetadata(
             onnx, listOf("model_type" to "vits", "comment" to "piper", "language" to voice, "voice" to voice,
                 "has_espeak" to "1", "n_speakers" to "$speakers", "sample_rate" to "$rate")
         )
@@ -99,15 +99,6 @@ object ModelFiles {
             }
         }
         File(onnx.parentFile, "tokens.txt").writeText(tokens)
-    }
-
-    /** Los metadatos van al final del archivo: basta con mirar los últimos bytes. */
-    private fun hasMetadata(onnx: File): Boolean = RandomAccessFile(onnx, "r").use { r ->
-        val tail = ByteArray(minOf(8192L, r.length()).toInt())
-        r.seek(r.length() - tail.size)
-        r.readFully(tail)
-        val s = String(tail, Charsets.ISO_8859_1)
-        "n_speakers" in s && "model_type" in s
     }
 
     /** En protobuf un campo repetido (metadata_props, el 14) puede añadirse al final sin tocar el resto. */

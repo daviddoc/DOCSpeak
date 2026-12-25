@@ -74,8 +74,7 @@ object Downloads {
             val kind = ModelFiles.detect(dir)
                 ?: throw IOException("No lo reconozco. Vale un paquete de sherpa-onnx o, para Piper, el .onnx y su .onnx.json a la vez.")
             if (kind == Kind.PIPER) ModelFiles.preparePiper(dir)
-            // Cargarlo ahora es la comprobación de que sirve.
-            val speakers = Engine.open(app, kind, dir).let { t -> t.numSpeakers().coerceAtLeast(1).also { t.release() } }
+            val speakers = ModelCheck.speakers(app, kind, dir)
             val main = names.firstOrNull { ModelFiles.isArchive(it) } ?: names.first { it.endsWith(".onnx") }
             val label = pretty(main)
             val engine = mapOf(Kind.PIPER to "Piper", Kind.COQUI to "Coqui", Kind.KOKORO to "Kokoro", Kind.SUPERTONIC to "Supertonic", Kind.POCKET to "Pocket")[kind]

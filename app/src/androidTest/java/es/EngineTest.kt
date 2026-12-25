@@ -136,6 +136,14 @@ class EngineTest {
             assertTrue(n > 15000)
             Voices.delete(context, v)
         }
+        // Un modelo sin metadatos cierra el proceso que lo carga: debe caer el de comprobación, no la app.
+        val bare = File(dir, "malo.onnx")
+        File(dir, "es_ES-mateo-mejor_mos-medium.onnx").renameTo(bare)
+        val tokens = File(dir, "tokens.txt").apply { writeText("_ 0\na 1\n") }
+        Downloads.import(context, listOf(bare, tokens).map { android.net.Uri.fromFile(it) }) {}
+        val t0 = System.currentTimeMillis()
+        while (Downloads.active[Downloads.IMPORT]?.failed != true && System.currentTimeMillis() - t0 < 60_000) Thread.sleep(50)
+        assertEquals("El modelo está incompleto o no es compatible", Downloads.active[Downloads.IMPORT]?.error)
         // Algo que no es un modelo se rechaza con un motivo y no deja restos.
         val junk = File(dir, "nota.txt").apply { writeText("hola") }
         Downloads.import(context, listOf(android.net.Uri.fromFile(junk))) {}

@@ -79,6 +79,11 @@
             </intent-filter>
 
         </receiver>
+        <provider
+            android:name=".ModelCheck"
+            android:authorities="${applicationId}.comprobar"
+            android:exported="false"
+            android:process=":comprobar" />
     </application>
 
 </manifest>
