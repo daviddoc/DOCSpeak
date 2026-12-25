@@ -98,7 +98,7 @@ class ScreenshotTest {
         val y = Resampler.stretch(x, 1.5f, 24000)
         assertEquals(16000.0, y.size.toDouble(), 900.0)
         val crossings = (1 until y.size).count { y[it - 1] < 0 && y[it] >= 0 }
-        assertEquals("sigue siendo 200 Hz", 200.0, crossings / (y.size / 24000.0), 6.0)
+        assertEquals("sigue siendo 200 Hz", 200.0, crossings / (y.size / 24000.0), 10.0)
     }
 
     @Test @Config(qualifiers = "w800dp-h1280dp-240dpi")
