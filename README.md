@@ -1,16 +1,15 @@
 # DOCSpeak
 
-Motor de texto a voz para Android, sin conexión, derivado de [SherpaTTS](https://github.com/woheller69/ttsengine) 3.5 (© woheller69, GPLv3).
+Motor de texto a voz para Android, sin conexión y con voces en español de España. Derivado de [SherpaTTS](https://github.com/woheller69/ttsengine) 3.5 (© woheller69, GPLv3).
 
-**Qué cambia:** en español, antes de llegar a la voz, el texto pasa por `SpanishNormalizer.java`, que escribe en letra cifras, fechas, horas, importes, unidades, ordinales, números romanos, abreviaturas y siglas sin vocales. Así las voces de Coqui, que solo conocen letras, dejan de saltárselos. Se puede desactivar en la pantalla principal.
+- **Voces:** ocho, con muestra para escuchar antes de descargar. Otras apps pueden elegir cualquiera de las instaladas; la llamada «DOCSpeak» es la elegida en la app.
+- **Texto:** `SpanishNormalizer.java` escribe en letra cifras, fechas, horas, importes, unidades, ordinales, números romanos, abreviaturas y siglas.
+- **Laura y Alejandro:** `SpanishPhonemizer.java` pasa el texto a sus fonemas.
+- **Interfaz:** Ink Design System (`docs/DESIGN_SYSTEM.md`).
 
-Se instala junto a SherpaTTS (identificador `es.doc.docspeak`).
+## Compilar y probar
+Todo va en `.github/workflows/apk.yml`, que se lanza a mano con una tarea: `apk` (sin firmar), `capturas`, `emulador` (descarga voces y lee en un Android real) o `voces` (convierte y publica las de `VOCES.md`; los móviles las descargan de ahí, así que no hay que borrar esa versión).
 
-## Uso
-1. Abre DOCSpeak y descarga la voz `es-css10` (sección Coqui).
-2. En Ajustes de Android → Salida de texto a voz, elige DOCSpeak.
-
-## Pruebas
-`test/SpanishNormalizerTest.java` se ejecuta con cualquier JDK (ver `.github/workflows/apk.yml`).
+La APK se firma aparte: la clave no está en el repositorio.
 
 Licencia: GPLv3. El README original está en `README-SherpaTTS.md`.
