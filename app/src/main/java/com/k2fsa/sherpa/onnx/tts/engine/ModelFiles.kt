@@ -46,7 +46,7 @@ object ModelFiles {
 
     const val NO_ESPEAK = "sin-espeak"
 
-    fun config(kind: Kind, dir: File, espeak: () -> File): OfflineTtsModelConfig {
+    fun config(kind: Kind, dir: File, lang: String, espeak: () -> File): OfflineTtsModelConfig {
         val f = files(dir)
         val c = OfflineTtsModelConfig()
         when (kind) {
@@ -57,7 +57,7 @@ object ModelFiles {
             )
             Kind.KOKORO -> c.kokoro = OfflineTtsKokoroModelConfig(
                 model = f.start("model"), voices = f.start("voices.bin"), tokens = f.start("tokens.txt"),
-                dataDir = espeak().absolutePath, lang = "es",
+                dataDir = espeak().absolutePath, lang = Languages.espeak(lang),
                 lexicon = f.filter { it.name.startsWith("lexicon-") }.joinToString(",") { it.absolutePath },
             )
             Kind.SUPERTONIC -> c.supertonic = OfflineTtsSupertonicModelConfig(
@@ -74,6 +74,30 @@ object ModelFiles {
         return c
     }
 
+    /** Las grabaciones que trae un paquete de Pocket para imitar su voz. */
+    fun voices(dir: File): List<File> = files(dir).filter { it.extension.lowercase() == "wav" }.sortedBy { it.name }
+
+    /** El idioma del modelo, si lo dice él mismo o su nombre. */
+    fun language(dir: File, name: String): String? {
+        val f = files(dir)
+        try {
+            f.firstOrNull { it.name.endsWith(".onnx.json") || it.name.endsWith(".piper.json") || it.name == "pocket.json" }?.let { file ->
+                val j = JSONObject(file.readText())
+                j.optJSONObject("language")?.optString("code")?.takeIf { it.isNotEmpty() }?.let { return it.replace('_', '-') }
+                j.optString("language").takeIf { it.isNotEmpty() && '{' !in it }?.let { l ->
+                    Languages.ENGLISH_NAMES[l.lowercase()]?.let { return it }
+                }
+                Languages.fromFileName(name)?.let { return it }
+                j.optJSONObject("espeak")?.optString("voice")?.takeIf { it.isNotEmpty() }?.let { voice ->
+                    return Languages.fromAndroid(voice.substringBefore('-').let { if (it == "cmn") "zh" else it })
+                }
+            }
+        } catch (e: org.json.JSONException) {
+            // sin datos: queda el nombre
+        }
+        return Languages.fromFileName(name)
+    }
+
     // ---------------------------------------------------------------- Piper original
 
     /** Escribe tokens.txt y añade al .onnx los metadatos que espera sherpa-onnx. */
@@ -82,6 +106,8 @@ object ModelFiles {
         if (f.any { it.name == "tokens.txt" }) return
         val onnx = f.first { it.extension == "onnx" }
         val j = JSONObject(f.first { it.name.endsWith(".json") }.readText())
+        val letters = j.optString("phoneme_type").ifEmpty { "espeak" }
+        if (letters != "espeak") throw IOException("Esta voz de Piper usa una pronunciación propia («$letters») que el motor no sabe leer.")
         val rate = j.getJSONObject("audio").getInt("sample_rate")
         val speakers = j.optInt("num_speakers", 1).coerceAtLeast(1)
         val voice = j.optJSONObject("espeak")?.optString("voice").orEmpty().ifEmpty { "es" }

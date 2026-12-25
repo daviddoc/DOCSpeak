@@ -13,8 +13,8 @@ android {
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 5
-        versionName = "1.3"
+        versionCode = 6
+        versionName = "1.4"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -49,6 +49,11 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "**/sherpa-onnx/native/**"  //exclude desktop libraries
+        }
+        jniLibs {
+            // La nuestra, de src/main/jniLibs (ver herramientas/motor.sh), va por delante de la del AAR.
+            pickFirsts += "**/libsherpa-onnx-jni.so"
+            excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         }
     }
     testOptions {

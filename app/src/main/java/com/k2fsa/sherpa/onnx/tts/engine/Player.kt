@@ -23,6 +23,10 @@ object Player {
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** Id de la voz cuya muestra no se ha podido oír (sin conexión, casi siempre). */
+    var sampleFailed by mutableStateOf<String?>(null)
+        private set
+
     @Volatile
     private var turn = 0
     private var media: MediaPlayer? = null
@@ -37,11 +41,30 @@ object Player {
     fun sample(context: Context, v: VoiceInfo) {
         stop()
         val mine = turn
-        media = MediaPlayer.create(context.applicationContext, v.sample ?: return)?.apply {
-            setOnCompletionListener { if (mine == turn) stop() }
-            start()
+        sampleFailed = null
+        if (v.sample != null) {
+            media = MediaPlayer.create(context.applicationContext, v.sample)?.apply {
+                setOnCompletionListener { if (mine == turn) stop() }
+                start()
+            }
+            if (media != null) playing = v.id
+            return
         }
-        if (media != null) playing = v.id
+        // Las de Piper están en internet: se oyen sin descargar la voz.
+        playing = v.id
+        val failed = { if (mine == turn) { stop(); sampleFailed = v.id } }
+        try {
+            media = MediaPlayer().apply {
+                setDataSource(v.sampleUrl ?: return failed())
+                setOnPreparedListener { if (mine == turn) start() }
+                setOnCompletionListener { if (mine == turn) stop() }
+                setOnErrorListener { _, _, _ -> failed(); true }
+                prepareAsync()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Muestra de ${v.id}", e)
+            failed()
+        }
     }
 
     fun text(context: Context, text: String, v: VoiceInfo) {

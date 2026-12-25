@@ -8,9 +8,15 @@ class Prefs(context: Context) {
     private val p: SharedPreferences =
         context.getSharedPreferences("com.k2fsa.sherpa.onnx.tts.engine", Context.MODE_PRIVATE)
 
-    var activeVoice: String?
-        get() = p.getString("voz", null)
-        set(v) = p.edit().putString("voz", v).apply()
+    /** Hay una voz elegida por idioma. La de español conserva el nombre que tenía cuando era la única. */
+    private fun voiceKey(family: String) = if (family == Languages.SPANISH) "voz" else "voz_$family"
+    fun activeVoice(family: String): String? = p.getString(voiceKey(family), null)
+    fun setActiveVoice(family: String, id: String?) = p.edit().putString(voiceKey(family), id).apply()
+
+    /** El idioma que se está viendo en la app. */
+    var language: String
+        get() = p.getString("idioma", null) ?: Languages.SPANISH
+        set(v) = p.edit().putString("idioma", v).apply()
 
     var normalize: Boolean
         get() = p.getBoolean("normalize_spanish", true)
@@ -32,8 +38,8 @@ class Prefs(context: Context) {
     fun tone(v: VoiceInfo) = p.getFloat("tono_${v.id}", 1f)
     fun setTone(v: VoiceInfo, x: Float) = p.edit().putFloat("tono_${v.id}", x).apply()
 
-    /** Número de voz en los modelos que traen varias. */
-    fun speaker(v: VoiceInfo) = p.getInt("numero_${v.id}", v.sid)
+    /** Cuál de las voces, desde 0, en los modelos que traen varias. */
+    fun speaker(v: VoiceInfo) = p.getInt("numero_${v.id}", 0)
     fun setSpeaker(v: VoiceInfo, x: Int) = p.edit().putInt("numero_${v.id}", x).apply()
 
     fun volume(v: VoiceInfo) = p.getFloat("volumen_${v.id}", 1f)
@@ -58,7 +64,7 @@ class Prefs(context: Context) {
                             if (!old.isDirectory || new.exists()) continue
                             new.parentFile?.mkdirs()
                             if (old.renameTo(new)) {
-                                prefs.activeVoice = v.id
+                                prefs.setActiveVoice(Languages.SPANISH, v.id)
                                 prefs.setSpeed(v, c.getFloat(3).coerceIn(0.5f, 2f))
                                 prefs.setVolume(v, c.getFloat(4).coerceIn(0.5f, 2f))
                             }

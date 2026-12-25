@@ -7,7 +7,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import android.util.Log
-import java.util.Locale
 
 class TtsService : TextToSpeechService() {
     @Volatile
@@ -18,52 +17,70 @@ class TtsService : TextToSpeechService() {
         super.onCreate()
     }
 
-    // ---- Idioma: solo español. Se acepta cualquier país, pero la voz es de España.
+    // ---- Idioma: los de las voces instaladas, sea cual sea el país.
 
-    override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int = when {
-        lang?.lowercase() !in setOf("spa", "es") -> TextToSpeech.LANG_NOT_SUPPORTED
-        Voices.installed(this).isEmpty() -> TextToSpeech.LANG_MISSING_DATA
-        country?.uppercase() in setOf("ESP", "ES") -> TextToSpeech.LANG_COUNTRY_AVAILABLE
-        else -> TextToSpeech.LANG_AVAILABLE
+    @Volatile
+    private var family = Languages.SPANISH
+
+    override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
+        val family = Languages.fromAndroid(lang) ?: return TextToSpeech.LANG_NOT_SUPPORTED
+        val mine = Voices.installed(this).filter { it.family == family }
+        return when {
+            mine.isEmpty() -> if (family in Languages.all) TextToSpeech.LANG_MISSING_DATA else TextToSpeech.LANG_NOT_SUPPORTED
+            !country.isNullOrEmpty() && mine.any { country.uppercase() in setOf(Languages.country3(it.lang), Languages.locale(it.lang).country) } ->
+                TextToSpeech.LANG_COUNTRY_AVAILABLE
+            else -> TextToSpeech.LANG_AVAILABLE
+        }
     }
 
-    override fun onGetLanguage(): Array<String> = arrayOf("spa", "ESP", "")
+    override fun onGetLanguage(): Array<String> {
+        val v = Voices.active(this, family)
+        return arrayOf(Languages.iso3(family), v?.let { Languages.country3(it.lang) }.orEmpty(), "")
+    }
 
     override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
         val result = onIsLanguageAvailable(lang, country, variant)
-        if (result >= TextToSpeech.LANG_AVAILABLE) preload(Voices.active(this))
+        if (result >= TextToSpeech.LANG_AVAILABLE) {
+            family = Languages.fromAndroid(lang)!!
+            preload(Voices.active(this, family))
+        }
         return result
     }
 
-    // ---- Voces: «DOCSpeak» es la elegida en la app; las demás se pueden escoger desde la app que lee.
+    // ---- Voces: «DOCSpeak» («DOCSpeak en»…) es la elegida en la app; las demás se pueden escoger desde la app que lee.
 
     override fun onGetVoices(): MutableList<Voice> {
         val installed = Voices.installed(this)
         if (installed.isEmpty()) return mutableListOf()
-        return (listOf(DEFAULT) + installed.map { it.name }).map {
-            Voice(it, Locale("es", "ES"), Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+        val prefs = Prefs(this)
+        val chosen = installed.map { it.family }.distinct().map { defaultName(it) to Voices.active(installed, prefs, it)!!.lang }
+        return (chosen + installed.map { it.systemName to it.lang }).map { (name, lang) ->
+            Voice(name, Languages.locale(lang), Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
         }.toMutableList()
     }
 
     override fun onGetDefaultVoiceNameFor(lang: String?, country: String?, variant: String?): String? =
-        if (onIsLanguageAvailable(lang, country, variant) >= TextToSpeech.LANG_AVAILABLE) DEFAULT else null
+        if (onIsLanguageAvailable(lang, country, variant) >= TextToSpeech.LANG_AVAILABLE) defaultName(Languages.fromAndroid(lang)!!) else null
 
     override fun onIsValidVoiceName(name: String?): Int =
         if (find(name) != null) TextToSpeech.SUCCESS else TextToSpeech.ERROR
 
     override fun onLoadVoice(name: String?): Int {
         val v = find(name) ?: return TextToSpeech.ERROR
+        family = v.family
         preload(v)
         return TextToSpeech.SUCCESS
     }
 
     private fun find(name: String?): VoiceInfo? =
-        if (name.isNullOrEmpty() || name == DEFAULT) Voices.active(this)
-        else Voices.installed(this).firstOrNull { it.name == name }
+        if (name.isNullOrEmpty()) null
+        else if (name == DEFAULT) Voices.active(this, Languages.SPANISH)
+        else if (name.startsWith("$DEFAULT ")) Voices.active(this, name.substringAfter(' '))
+        else Voices.installed(this).firstOrNull { it.systemName == name }
 
     private fun preload(v: VoiceInfo?) {
         try {
-            if (v != null) Engine.load(this, v)
+            if (v != null) Engine.warm(this, v)
         } catch (e: Throwable) {
             Log.e(TAG, "No se ha podido cargar ${v?.id}", e)
         }
@@ -79,7 +96,7 @@ class TtsService : TextToSpeechService() {
         if (request == null || callback == null) return
         stopped = false
         // Si la app que lee recuerda una voz ya borrada, se usa la elegida en DOCSpeak.
-        val v = find(request.voiceName) ?: Voices.active(this)
+        val v = find(request.voiceName) ?: Languages.fromAndroid(request.language)?.let { Voices.active(this, it) } ?: Voices.current(this)
         if (v == null) {
             callback.error(TextToSpeech.ERROR_NOT_INSTALLED_YET)
             return
@@ -113,5 +130,6 @@ class TtsService : TextToSpeechService() {
 
     companion object {
         const val DEFAULT = "DOCSpeak"
+        fun defaultName(family: String) = if (family == Languages.SPANISH) DEFAULT else "$DEFAULT $family"
     }
 }

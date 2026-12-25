@@ -17,10 +17,14 @@ class CheckVoiceData : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Prefs.migrate(this)
-        val ready = Voices.installed(this).isNotEmpty()
+        fun codes(voices: List<VoiceInfo>) = voices.map { v ->
+            listOf(Languages.iso3(v.lang), Languages.country3(v.lang)).filter { it.isNotEmpty() }.joinToString("-")
+        }.distinct()
+        val installed = codes(Voices.installed(this))
+        val ready = installed.isNotEmpty()
         val data = Intent()
-            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES, if (ready) arrayListOf("spa-ESP") else arrayListOf())
-            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES, if (ready) arrayListOf() else arrayListOf("spa-ESP"))
+            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_AVAILABLE_VOICES, ArrayList(installed))
+            .putStringArrayListExtra(TextToSpeech.Engine.EXTRA_UNAVAILABLE_VOICES, ArrayList(codes(Voices.catalog) - installed.toSet()))
         setResult(if (ready) TextToSpeech.Engine.CHECK_VOICE_DATA_PASS else TextToSpeech.Engine.CHECK_VOICE_DATA_FAIL, data)
         finish()
     }
@@ -37,7 +41,8 @@ class InstallVoiceData : Activity() {
 class GetSampleText : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        setResult(TextToSpeech.LANG_AVAILABLE, Intent().putExtra(TextToSpeech.Engine.EXTRA_SAMPLE_TEXT, getString(R.string.sample_text)))
+        val family = Languages.fromAndroid(intent.getStringExtra("language")) ?: Languages.SPANISH
+        setResult(TextToSpeech.LANG_AVAILABLE, Intent().putExtra(TextToSpeech.Engine.EXTRA_SAMPLE_TEXT, SAMPLE_TEXTS[family] ?: getString(R.string.sample_text)))
         finish()
     }
 }
@@ -51,7 +56,7 @@ class BootCompleteReceiver : BroadcastReceiver() {
 
 class PreloadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result = try {
-        Voices.active(applicationContext)?.let { Engine.load(applicationContext, it) }
+        Voices.current(applicationContext)?.let { Engine.load(applicationContext, it) }
         Result.success()
     } catch (e: Throwable) {
         Result.failure()

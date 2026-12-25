@@ -55,12 +55,13 @@ object Downloads {
     }
 
     /** Añade un modelo del móvil: un paquete (.tar.bz2, .zip…) o los archivos sueltos de una voz de Piper. */
-    fun import(context: Context, uris: List<Uri>, onDone: (String) -> Unit) {
+    fun import(context: Context, uris: List<Uri>, onDone: (id: String, languageKnown: Boolean) -> Unit) {
         val app = context.applicationContext
         val names = uris.map { name(app, it) }
         val id = Voices.IMPORTED + System.currentTimeMillis()
         val dir = File(Voices.root(app), id)
-        run(IMPORT, 0, dir, { onDone(id) }) {
+        var lang: String? = null
+        run(IMPORT, 0, dir, { onDone(id, lang != null) }) {
             var read = 0L
             uris.forEachIndexed { i, uri ->
                 val input = app.contentResolver.openInputStream(uri) ?: throw IOException("No se puede abrir ${names[i]}")
@@ -74,14 +75,17 @@ object Downloads {
             val kind = ModelFiles.detect(dir)
                 ?: throw IOException("No lo reconozco. Vale un paquete de sherpa-onnx o, para Piper, el .onnx y su .onnx.json a la vez.")
             if (kind == Kind.PIPER) ModelFiles.preparePiper(dir)
-            val speakers = ModelCheck.speakers(app, kind, dir)
+            val copies = if (kind == Kind.POCKET) ModelFiles.voices(dir).size else 0
+            val speakers = maxOf(ModelCheck.speakers(app, kind, dir), copies)
             val main = names.firstOrNull { ModelFiles.isArchive(it) } ?: names.first { it.endsWith(".onnx") }
             val label = pretty(main)
+            // Kokoro y Supertonic hablan muchos idiomas: siempre se pregunta cuál.
+            if (kind != Kind.KOKORO && kind != Kind.SUPERTONIC) lang = ModelFiles.language(dir, main)
             val engine = mapOf(Kind.PIPER to "Piper", Kind.COQUI to "Coqui", Kind.KOKORO to "Kokoro", Kind.SUPERTONIC to "Supertonic", Kind.POCKET to "Pocket")[kind]
             val taken = Voices.all(app).map { it.name }.toSet()
             val unique = generateSequence(1) { it + 1 }.map { if (it == 1) label else "$label $it" }.first { it !in taken && it != TtsService.DEFAULT }
             File(dir, Voices.INFO).writeText(
-                JSONObject().put("name", unique).put("kind", kind.name).put("speakers", speakers)
+                JSONObject().put("name", unique).put("lang", lang ?: "es-ES").put("kind", kind.name).put("speakers", speakers)
                     .put("detail", if (speakers > 1) "$engine importado · $speakers voces" else "$engine importado")
                     .put("mb", (dir.walk().filter { it.isFile }.sumOf { it.length() } / 1_048_576).toInt()).toString()
             )

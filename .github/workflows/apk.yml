@@ -60,6 +60,8 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/o app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpanishNormalizer.java test/SpanishNormalizerTest.java
           java -Dfile.encoding=UTF-8 -cp /tmp/o SpanishNormalizerTest
+          javac -encoding UTF-8 -d /tmp/o app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/{Stream,Resampler}.java test/StreamTest.java
+          java -cp /tmp/o StreamTest
       - name: Pruebas y capturas
         id: pruebas
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee registro.txt; exit ${PIPESTATUS[0]}

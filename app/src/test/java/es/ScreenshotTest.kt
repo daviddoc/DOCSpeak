@@ -28,11 +28,11 @@ class ScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun state(vararg installed: String, active: String? = installed.firstOrNull()) = UiState(
-        voices = Voices.catalog.map { VoiceRow(it, it.id in installed, it.id == active, null) },
-        active = Voices.catalog.firstOrNull { it.id == active },
+    private fun state(vararg installed: String, active: String? = installed.firstOrNull(), language: String = "es") = UiState(
+        voices = Voices.catalog.filter { it.family == language }.map { VoiceRow(it, it.id in installed, it.id == active, null) },
+        active = Voices.catalog.firstOrNull { it.id == active }, language = language,
         text = "Hola. Hoy es 25 de diciembre de 2026 y son las 10:30. ¿Qué te parece cómo leo?",
-        version = "1.2",
+        version = "1.4",
     )
 
     private fun show(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
@@ -84,6 +84,56 @@ class ScreenshotTest {
         show("7 otros motores") { CatalogScreen(state("laura", "supertonic"), Actions()) }
         rule.onNodeWithText("Importar un modelo").performScrollTo()
         shot("7 otros motores")
+    }
+
+    @Test fun english() {
+        val s = state("piper_en-US_lessac_medium", language = "en")
+        show("9 voces en ingles") { CatalogScreen(s.copy(sampleFailed = "piper_en-US_amy_medium"), Actions()) }
+        rule.onNodeWithText("Otros motores").performScrollTo()
+        shot("9b voces en ingles abajo")
+    }
+
+    @Test fun englishHome() = show("10 principal en ingles") {
+        HomeScreen(state("piper_en-US_lessac_medium", language = "en").copy(myLanguages = listOf("es", "en", "fr"), text = SAMPLE_TEXTS["en"]!!), Actions())
+    }
+
+    @Test fun languageDialog() {
+        show("11 idiomas") { LanguageDialog("en", {}) {} }
+        rule.onNodeWithText("Inglés").assertExists()
+    }
+
+    @Test fun guide() {
+        show("12 guia") { GuideScreen(Actions()) }
+        rule.onNodeWithText("Lo que no sirve").performScrollTo()
+        shot("12b guia abajo")
+    }
+
+    @Test fun languages() {
+        assertEquals("en", Languages.fromAndroid("eng"))
+        assertEquals("es", Languages.fromAndroid("spa"))
+        assertEquals("no", Languages.fromAndroid("nob"))
+        assertEquals("id", Languages.fromAndroid("ind"))
+        assertEquals("he", Languages.fromAndroid("iw"))
+        assertEquals("eng", Languages.iso3("en-GB"))
+        assertEquals("en-US", Languages.fromFileName("vits-piper-en_US-amy-low.tar.bz2"))
+        assertEquals("fr-FR", Languages.fromFileName("pocket-french-int8.tar.bz2"))
+        assertEquals(null, Languages.fromFileName("kokoro-int8-multi-lang-v1_0.tar.bz2"))
+        println("Idiomas: " + Languages.all.joinToString { it + "=" + Languages.name(it) + "/" + Languages.iso3(it) })
+    }
+
+    @Test fun catalogIsConsistent() {
+        val c = Voices.catalog
+        assertEquals("ids repetidos", c.size, c.map { it.id }.toSet().size)
+        assertEquals("nombres repetidos para Android", emptyList<String>(), c.groupBy { it.systemName }.filter { it.value.size > 1 }.keys.toList())
+        c.forEach { v -> assertEquals(v.id, true, (v.sample != null || v.sampleUrl != null) && Regex("[A-Za-z0-9_-]+").matches(v.folder)) }
+    }
+
+    @Test fun spanishRulesOnlyInSpanish() {
+        val text = "El CFIE abre a las 10:30."
+        val es = Voices.catalog.first { it.id == "pocket_f" }
+        val en = Voices.catalog.first { it.id == "piper_en-US_lessac_medium" }
+        assertEquals("El Cefie abre a las diez y media.", Engine.prepare(text, es, true))
+        assertEquals(text, Engine.prepare(text, en, true))
     }
 
     @Test fun manyVoices() = show("8 supertonic") { HomeScreen(state("supertonic").copy(speaker = 3), Actions()) }

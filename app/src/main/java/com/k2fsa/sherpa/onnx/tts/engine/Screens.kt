@@ -61,7 +61,9 @@ import com.k2fsa.sherpa.onnx.tts.engine.ink.InkOutlinedButton
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkPageHeader
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkPrimaryButton
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkScreenScaffold
+import com.k2fsa.sherpa.onnx.tts.engine.ink.InkSearchBar
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkSectionHeader
+import com.k2fsa.sherpa.onnx.tts.engine.ink.InkSelectRow
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkSwitchRow
 import com.k2fsa.sherpa.onnx.tts.engine.ink.InkTheme
 import java.util.Locale
@@ -86,6 +88,12 @@ data class UiState(
     val playing: String? = null,
     val error: String? = null,
     val version: String = "",
+    /** Idioma que se ve en el catálogo («es», «en»…) y los que ya tienen una voz elegida. */
+    val language: String = Languages.SPANISH,
+    val myLanguages: List<String> = emptyList(),
+    val sampleFailed: String? = null,
+    /** Modelo recién importado que no dice en qué idioma habla. */
+    val askLanguage: VoiceInfo? = null,
 )
 
 class Actions(
@@ -108,6 +116,10 @@ class Actions(
     val onObeyReader: (Boolean) -> Unit = {},
     val onPreload: (Boolean) -> Unit = {},
     val onSystemSettings: () -> Unit = {},
+    val onLanguage: (String) -> Unit = {},
+    val onVoiceLanguage: (VoiceInfo, String) -> Unit = { _, _ -> },
+    val onGuide: (Boolean) -> Unit = {},
+    val onLink: (String) -> Unit = {},
 )
 
 // ------------------------------------------------------------------ Principal
@@ -115,6 +127,7 @@ class Actions(
 @Composable
 fun HomeScreen(state: UiState, actions: Actions) {
     var about by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf<VoiceInfo?>(null) }
     val side = InkTheme.spacing.screenHorizontal
     InkScreenScaffold(
         modifier = Modifier.imePadding(),
@@ -158,6 +171,7 @@ fun HomeScreen(state: UiState, actions: Actions) {
             }
 
             InkSectionHeader(stringResource(R.string.voice))
+            if (state.myLanguages.size > 1) LanguageChips(state.myLanguages, v.family, actions.onLanguage)
             InkCard(Modifier.padding(horizontal = side), onClick = { actions.onCatalog(true) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -198,8 +212,13 @@ fun HomeScreen(state: UiState, actions: Actions) {
             ToneChips(state.tone, actions.onTone)
             InkSlider(stringResource(R.string.volume), state.volume, 0.5f..2f, { factor(it) }, actions.onVolume)
 
+            if (v.source is Source.Imported) InkSelectRow(
+                stringResource(R.string.language), Languages.name(v.family), { changing = v },
+                subtitle = stringResource(R.string.language_imported),
+            )
+
             InkSectionHeader(stringResource(R.string.reading), Modifier.padding(top = 8.dp))
-            InkSwitchRow(stringResource(R.string.normalize), state.normalize, actions.onNormalize,
+            if (v.family == Languages.SPANISH) InkSwitchRow(stringResource(R.string.normalize), state.normalize, actions.onNormalize,
                 subtitle = stringResource(R.string.normalize_text))
             InkSwitchRow(stringResource(R.string.obey), state.obeyReader, actions.onObeyReader,
                 subtitle = stringResource(R.string.obey_text))
@@ -211,11 +230,47 @@ fun HomeScreen(state: UiState, actions: Actions) {
             )
         }
     }
+    changing?.let { v -> LanguageDialog(v.family, { changing = null }) { changing = null; actions.onVoiceLanguage(v, it) } }
     if (about) InkDialog(stringResource(R.string.about), { about = false }, dismissText = stringResource(R.string.close)) {
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
             Text("DOCSpeak ${state.version}", style = InkTheme.typography.title)
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.credits), style = InkTheme.typography.subtitle)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguageChips(languages: List<String>, selected: String, onLanguage: (String) -> Unit) {
+    FlowRow(
+        Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal).padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        languages.forEach { InkFilterChip(Languages.name(it), it == selected, { onLanguage(it) }, Modifier.heightIn(min = 48.dp)) }
+    }
+}
+
+/** Lista de idiomas con buscador. */
+@Composable
+fun LanguageDialog(selected: String?, onDismiss: () -> Unit, title: String = stringResource(R.string.language), onChoose: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    InkDialog(title, onDismiss, dismissText = stringResource(R.string.close)) {
+        InkSearchBar(query, { query = it }, stringResource(R.string.search_language), clearContentDescription = stringResource(R.string.clear))
+        Spacer(Modifier.height(8.dp))
+        val found = Languages.all.filter { Languages.plain(query.trim()) in Languages.plain(Languages.name(it)) }
+        Column(Modifier.fillMaxWidth().height(340.dp).verticalScroll(rememberScrollState())) {
+            if (found.isEmpty()) Text(stringResource(R.string.no_language), style = InkTheme.typography.subtitle, modifier = Modifier.padding(vertical = 12.dp))
+            found.forEach { l ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(l == selected, role = Role.RadioButton) { onChoose(l) }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(Languages.name(l), style = if (l == selected) InkTheme.typography.title else InkTheme.typography.body, modifier = Modifier.weight(1f))
+                    if (l == selected) InkBadge(stringResource(R.string.chosen))
+                }
+                InkHairlineDivider()
+            }
         }
     }
 }
@@ -274,8 +329,9 @@ private fun InkSlider(
 @Composable
 fun CatalogScreen(state: UiState, actions: Actions) {
     var deleting by remember { mutableStateOf<VoiceInfo?>(null) }
+    var languages by remember { mutableStateOf(false) }
     val (mine, rest) = state.voices.partition { it.installed }
-    val (others, engines) = rest.partition { it.voice.fromSpain }
+    val (engines, others) = rest.partition { it.voice.generic }
     InkScreenScaffold(
         topBar = {
             InkPageHeader(
@@ -285,25 +341,32 @@ fun CatalogScreen(state: UiState, actions: Actions) {
         },
     ) { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = InkTheme.spacing.lg)) {
+            InkSelectRow(stringResource(R.string.language), Languages.name(state.language), { languages = true })
+            InkHairlineDivider(Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal))
+            Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.voices_text), style = InkTheme.typography.subtitle,
                 modifier = Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 4.dp),
             )
             if (mine.isNotEmpty()) {
                 InkSectionHeader(stringResource(R.string.installed))
-                VoiceList(mine, state.playing, actions) { deleting = it }
+                VoiceList(mine, state, actions) { deleting = it }
             }
             if (others.isNotEmpty()) {
                 InkSectionHeader(stringResource(R.string.available), Modifier.padding(top = 8.dp))
-                VoiceList(others, state.playing, actions) { deleting = it }
+                VoiceList(others, state, actions) { deleting = it }
             }
             if (engines.isNotEmpty()) {
                 InkSectionHeader(stringResource(R.string.engines), Modifier.padding(top = 8.dp))
-                Note(stringResource(R.string.engines_text))
-                VoiceList(engines, state.playing, actions) { deleting = it }
+                Note(stringResource(if (state.language == Languages.SPANISH) R.string.engines_text else R.string.engines_text_other))
+                VoiceList(engines, state, actions) { deleting = it }
             }
             InkSectionHeader(stringResource(R.string.own), Modifier.padding(top = 8.dp))
             Note(stringResource(R.string.own_text))
+            InkOutlinedButton(
+                stringResource(R.string.guide), { actions.onGuide(true) },
+                Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 8.dp),
+            )
             val p = state.importing
             if (p?.failed == true) Text(
                 stringResource(R.string.import_error, p.error.orEmpty()), style = InkTheme.typography.subtitle, color = InkTheme.colors.error,
@@ -317,17 +380,21 @@ fun CatalogScreen(state: UiState, actions: Actions) {
             )
         }
     }
+    if (languages) LanguageDialog(state.language, { languages = false }) { languages = false; actions.onLanguage(it) }
+    state.askLanguage?.let { v ->
+        LanguageDialog(null, { actions.onVoiceLanguage(v, v.lang) }, stringResource(R.string.ask_language, v.name)) { actions.onVoiceLanguage(v, it) }
+    }
     deleting?.let { v ->
         InkDialog(
             stringResource(R.string.delete_title, v.name), { deleting = null },
             dismissText = stringResource(R.string.cancel), confirmText = stringResource(R.string.delete),
             onConfirm = { deleting = null; actions.onDelete(v) },
         ) {
-            val shared = state.voices.count { it.voice.folder == v.folder }
+            val shared = Voices.catalog.count { it.folder == v.folder }
             Text(
                 when {
                     v.source is Source.Imported -> stringResource(R.string.delete_imported, v.megabytes)
-                    shared > 1 -> stringResource(R.string.delete_shared, v.megabytes, shared)
+                    shared > 1 -> stringResource(R.string.delete_shared, v.megabytes)
                     else -> stringResource(R.string.delete_text, v.megabytes)
                 },
                 style = InkTheme.typography.body,
@@ -343,7 +410,7 @@ private fun Note(text: String) = Text(
 )
 
 @Composable
-private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, onDelete: (VoiceInfo) -> Unit) {
+private fun VoiceList(rows: List<VoiceRow>, state: UiState, actions: Actions, onDelete: (VoiceInfo) -> Unit) {
     val side = InkTheme.spacing.screenHorizontal
     rows.forEachIndexed { i, row ->
         val v = row.voice
@@ -365,12 +432,13 @@ private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, 
                 val p = row.progress
                 Text(
                     when {
+                        p == null && state.sampleFailed == v.id -> stringResource(R.string.sample_error)
                         p == null -> "${v.detail} · ${v.megabytes} MB"
                         p.failed -> stringResource(R.string.download_error, p.error.orEmpty())
                         else -> stringResource(R.string.downloading, p.done / 1_048_576, p.total / 1_048_576)
                     },
                     style = InkTheme.typography.subtitle,
-                    color = if (p?.failed == true) InkTheme.colors.error else InkTheme.colors.inkSecondary,
+                    color = if (p?.failed == true || p == null && state.sampleFailed == v.id) InkTheme.colors.error else InkTheme.colors.inkSecondary,
                 )
                 if (p != null && !p.failed) {
                     Spacer(Modifier.height(6.dp))
@@ -380,8 +448,8 @@ private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, 
                 }
             }
             Spacer(Modifier.width(8.dp))
-            val sounding = playing == v.id
-            if (v.sample != null) InkIconButton(
+            val sounding = state.playing == v.id
+            if (v.sample != null || v.sampleUrl != null) InkIconButton(
                 if (sounding) StopIcon else Icons.Rounded.PlayArrow,
                 stringResource(if (sounding) R.string.stop_sample else R.string.play_sample, v.name),
                 { if (sounding) actions.onStop() else actions.onSample(v) }, inverted = sounding,
@@ -392,6 +460,42 @@ private fun VoiceList(rows: List<VoiceRow>, playing: String?, actions: Actions, 
                     InkIconButton(Icons.Rounded.Close, stringResource(R.string.cancel_download, v.name), { actions.onCancel(v) }, bordered = false)
                 else -> InkIconButton(DownloadIcon, stringResource(R.string.download_voice, v.name), { actions.onDownload(v) }, bordered = false)
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------- Cómo buscar voces
+
+@Composable
+fun GuideScreen(actions: Actions) {
+    val side = InkTheme.spacing.screenHorizontal
+    InkScreenScaffold(
+        topBar = {
+            InkPageHeader(
+                title = stringResource(R.string.guide), onBackClick = { actions.onGuide(false) },
+                backContentDescription = stringResource(R.string.back), applyStatusBarPadding = true,
+            )
+        },
+    ) { modifier ->
+        Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = InkTheme.spacing.lg)) {
+            Note(stringResource(R.string.guide_intro))
+            @Composable
+            fun part(title: Int, text: Int, vararg links: Pair<Int, String>) {
+                InkSectionHeader(stringResource(title), Modifier.padding(top = 8.dp))
+                Text(stringResource(text), style = InkTheme.typography.body, modifier = Modifier.padding(horizontal = side, vertical = 4.dp))
+                links.forEach { (label, url) ->
+                    InkOutlinedButton(stringResource(label), { actions.onLink(url) }, Modifier.padding(horizontal = side, vertical = 6.dp))
+                }
+            }
+            part(R.string.guide_piper, R.string.guide_piper_text,
+                R.string.guide_piper_official to "https://huggingface.co/rhasspy/piper-voices/tree/main",
+                R.string.guide_piper_search to "https://huggingface.co/models?search=piper&sort=modified")
+            part(R.string.guide_packs, R.string.guide_packs_text,
+                R.string.guide_packs_link to "https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models")
+            part(R.string.guide_pocket, R.string.guide_pocket_text,
+                R.string.guide_pocket_link to "https://huggingface.co/Duf-1/pocket-tts-sherpa-onnx")
+            part(R.string.guide_import, R.string.guide_import_text)
+            part(R.string.guide_bad, R.string.guide_bad_text)
         }
     }
 }
