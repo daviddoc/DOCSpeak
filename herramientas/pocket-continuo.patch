@@ -1,0 +1,168 @@
+diff --git a/sherpa-onnx/csrc/offline-tts-pocket-impl.h b/sherpa-onnx/csrc/offline-tts-pocket-impl.h
+index c8e30a5..b881df6 100644
+--- a/sherpa-onnx/csrc/offline-tts-pocket-impl.h
++++ b/sherpa-onnx/csrc/offline-tts-pocket-impl.h
+@@ -308,6 +308,8 @@ class OfflineTtsPocketImpl : public OfflineTtsImpl {
+     Ort::Value text_embedding = GetTextEmbedding(text);
+ 
+     auto lm_main_state = model_->GetLmMainInitState();
++    // lm_main_state may point to this one: it must outlive it
++    std::shared_ptr<PocketLmMainState> voice_state_in_use;
+ 
+     auto memory_info =
+         Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+@@ -319,10 +321,37 @@ class OfflineTtsPocketImpl : public OfflineTtsImpl {
+           memory_info, nullptr, 0, empty_seq_shape.data(),
+           empty_seq_shape.size());
+ 
+-      // voice conditioning
+-      // discard the return result
+-      RunLmMain(View(&empty_seq_tensor), std::move(voice_embedding),
+-                lm_main_state);
++      // voice conditioning. DOCSpeak: its result only depends on the voice, so
++      // it is computed once and reused by later sentences.
++      size_t voice_hash = ComputeHash(
++          voice_embedding.GetTensorData<float>(),
++          voice_embedding.GetTensorTypeAndShapeInfo().GetElementCount());
++
++      std::shared_ptr<PocketLmMainState> voice_state;
++      {
++        std::lock_guard<std::mutex> lock(voice_state_mutex_);
++        for (const auto &p : voice_states_) {
++          if (p.first == voice_hash) voice_state = p.second;
++        }
++      }
++
++      if (!voice_state) {
++        RunLmMain(View(&empty_seq_tensor), std::move(voice_embedding),
++                  lm_main_state);
++        voice_state =
++            std::make_shared<PocketLmMainState>(std::move(lm_main_state));
++        std::lock_guard<std::mutex> lock(voice_state_mutex_);
++        if (voice_states_.size() >= 3) {
++          voice_states_.erase(voice_states_.begin());
++        }
++        voice_states_.emplace_back(voice_hash, voice_state);
++      }
++
++      lm_main_state = PocketLmMainState{};
++      for (auto &v : voice_state->values) {
++        lm_main_state.values.push_back(View(&v));
++      }
++      voice_state_in_use = voice_state;
+ 
+       // text conditioning
+       // discard the return result
+@@ -360,7 +389,36 @@ class OfflineTtsPocketImpl : public OfflineTtsImpl {
+     std::vector<float> latent_list;
+     int32_t eos_step = -1;
+     int32_t frame_size = -1;
+-    for (int32_t step = 0; step < max_frames; ++step) {
++
++    // DOCSpeak: decode while generating, so that the callback gets the
++    // beginning of the sentence without waiting for its end.
++    auto decoder_state = model_->GetMimiDecoderInitState();
++    const int32_t chunk_size = gen_config.GetExtraInt("chunk_size", 15);
++    int32_t next_chunk =
++        std::min(chunk_size, gen_config.GetExtraInt("first_chunk_size", 4));
++    size_t decoded = 0;  // in floats
++    std::vector<float> audio_list;
++
++    auto decode = [&](int32_t num_frames, float progress) {
++      std::array<int64_t, 3> chunk_shape = {1, num_frames, frame_size};
++      Ort::Value chunk_tensor = Ort::Value::CreateTensor(
++          memory_info, latent_list.data() + decoded, num_frames * frame_size,
++          chunk_shape.data(), chunk_shape.size());
++      decoded += num_frames * frame_size;
++
++      Ort::Value out = RunMimiDecoder(std::move(chunk_tensor), decoder_state);
++      auto n = out.GetTensorTypeAndShapeInfo().GetShape().back();
++      if (callback) {
++        // Caution(fangjun): out is freed when the callback returns, so users
++        // should copy the data if they want to access the data after
++        // the callback returns to avoid segmentation fault.
++        should_continue = callback(out.GetTensorData<float>(), n, progress);
++      }
++      audio_list.insert(audio_list.end(), out.GetTensorData<float>(),
++                        out.GetTensorData<float>() + n);
++    };
++
++    for (int32_t step = 0; step < max_frames && should_continue; ++step) {
+       Ort::Value cur_tensor =
+           Ort::Value::CreateTensor(memory_info, cur.data(), cur.size(),
+                                    cur_shape.data(), cur_shape.size());
+@@ -391,55 +449,18 @@ class OfflineTtsPocketImpl : public OfflineTtsImpl {
+ 
+       latent_list.insert(latent_list.end(), latent.GetTensorData<float>(),
+                          latent.GetTensorData<float>() + n);
+-    }
+ 
+-    lm_main_state.values.clear();
+-
+-    auto decoder_state = model_->GetMimiDecoderInitState();
+-
+-    int32_t chunk_size = gen_config.GetExtraInt("chunk_size", 15);
+-
+-    int32_t num_chunks = latent_list.size() / frame_size / chunk_size;
+-    std::array<int64_t, 3> chunk_shape = {1, chunk_size, frame_size};
+-
+-    std::vector<float> audio_list;
+-
+-    int32_t remaining_chunks =
+-        (latent_list.size() - num_chunks * chunk_size * frame_size) /
+-        frame_size;
+-
+-    const float *p = latent_list.data();
+-    for (int32_t i = 0;
+-         (p < latent_list.data() + latent_list.size()) && should_continue;
+-         ++i) {
+-      int32_t this_chunk_size = chunk_size;
+-      if (i >= num_chunks) {
+-        this_chunk_size = remaining_chunks;
++      if (static_cast<int32_t>((latent_list.size() - decoded) / frame_size) >=
++          next_chunk) {
++        decode(next_chunk, std::min(0.99f, (step + 1.0f) / max_frames));
++        next_chunk = std::min(chunk_size, next_chunk * 2);
+       }
++    }
+ 
+-      chunk_shape[1] = this_chunk_size;
+-
+-      Ort::Value chunk_tensor = Ort::Value::CreateTensor(
+-          memory_info, const_cast<float *>(p), this_chunk_size * frame_size,
+-          chunk_shape.data(), chunk_shape.size());
+-
+-      p += this_chunk_size * frame_size;
+-
+-      Ort::Value out = RunMimiDecoder(std::move(chunk_tensor), decoder_state);
+-
+-      auto n = out.GetTensorTypeAndShapeInfo().GetShape().back();
+-
+-      if (callback) {
+-        should_continue =
+-            callback(out.GetTensorData<float>(), n,
+-                     (i + 1) * 1.0 / (num_chunks + !!remaining_chunks));
+-        // Caution(fangjun): out is freed when the callback returns, so users
+-        // should copy the data if they want to access the data after
+-        // the callback returns to avoid segmentation fault.
+-      }
++    lm_main_state.values.clear();
+ 
+-      audio_list.insert(audio_list.end(), out.GetTensorData<float>(),
+-                        out.GetTensorData<float>() + n);
++    if (should_continue && latent_list.size() > decoded) {
++      decode((latent_list.size() - decoded) / frame_size, 1);
+     }
+ 
+     GeneratedAudio ans;
+@@ -774,6 +795,10 @@ class OfflineTtsPocketImpl : public OfflineTtsImpl {
+   };
+ 
+   mutable VoiceEmbeddingCache cache_;
++
++  mutable std::mutex voice_state_mutex_;
++  mutable std::vector<std::pair<size_t, std::shared_ptr<PocketLmMainState>>>
++      voice_states_;
+ };
+ 
+ }  // namespace sherpa_onnx

@@ -1,5 +1,6 @@
 name: APK
 # Solo a mano. «capturas»: prueba y dibuja las pantallas. «voces»: convierte y publica las voces propias.
+# «motor»: compila la parte nativa con nuestro parche y la publica en la versión «motor».
 # «apk»: compila la APK sin firmar y la deja en un borrador de versión.
 on:
   workflow_dispatch:
@@ -8,7 +9,7 @@ on:
         description: "Etiqueta de la versión (p. ej. v1.2)"
         required: true
       tarea:
-        description: "apk, capturas, emulador o voces"
+        description: "apk, capturas, emulador, voces o motor"
         default: apk
 permissions:
   contents: write
@@ -23,6 +24,29 @@ jobs:
       - run: pip install onnx && python herramientas/voces.py salida
       - run: gh release delete voces --yes || true
       - run: gh release create voces salida/*.onnx salida/*.tokens.txt --prerelease --target "$GITHUB_SHA" --title "Voces para DOCSpeak" --notes-file VOCES.md
+  motor:
+    if: inputs.tarea == 'motor'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { guion: arm64-v8a, abi: arm64-v8a }
+          - { guion: armv7-eabi, abi: armeabi-v7a }
+          - { guion: x86-64, abi: x86_64 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: ANDROID_NDK=$ANDROID_NDK_LATEST_HOME bash herramientas/motor.sh ${{ matrix.guion }} salida ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "motor-${{ matrix.abi }}", path: salida }
+  publicar-motor:
+    needs: motor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: salida, merge-multiple: true }
+      - run: ls -l salida && gh release delete motor --yes || true
+      - run: gh release create motor salida/*.so --prerelease --target "$GITHUB_SHA" --title "Parte nativa de DOCSpeak" --notes "sherpa-onnx v1.13.8 con herramientas/pocket-continuo.patch. La descarga la compilación de la app."
   app:
     if: inputs.tarea == 'apk' || inputs.tarea == 'capturas'
     runs-on: ubuntu-latest
@@ -31,6 +55,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
+      - run: bash herramientas/traer-motor.sh
       - name: Pruebas del normalizador
         run: |
           javac -encoding UTF-8 -d /tmp/o app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpanishNormalizer.java test/SpanishNormalizerTest.java
@@ -57,6 +82,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
+      - run: bash herramientas/traer-motor.sh
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - uses: reactivecircus/android-emulator-runner@v2
