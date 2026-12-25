@@ -121,12 +121,33 @@ object Downloads {
         if (active[key]?.failed == true) active.remove(key)
     }
 
+    /** Si falla la conexión, lo intenta tres veces antes de rendirse. */
+    private fun connect(url: String): HttpURLConnection {
+        for (attempt in 1..3) {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 15_000
+            c.readTimeout = 30_000
+            try {
+                val code = c.responseCode
+                if (code == 200) return c
+                c.disconnect()
+                if (code < 500) throw NotFound("El servidor responde $code")
+            } catch (e: NotFound) {
+                throw e
+            } catch (e: IOException) {
+                c.disconnect()
+                Log.w(TAG, "Intento $attempt: $url", e)
+            }
+            if (attempt < 3) Thread.sleep(2500)
+        }
+        throw IOException("No hay conexión con el servidor")
+    }
+
+    private class NotFound(message: String) : IOException(message)
+
     private fun open(url: String, use: (InputStream, Long) -> Unit) {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 30_000
+        val c = connect(url)
         try {
-            if (c.responseCode != 200) throw IOException("El servidor responde ${c.responseCode}")
             c.inputStream.use { use(it, c.contentLengthLong) }
         } finally {
             c.disconnect()
