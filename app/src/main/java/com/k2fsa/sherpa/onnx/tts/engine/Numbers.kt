@@ -1,7 +1,7 @@
 package com.k2fsa.sherpa.onnx.tts.engine
 
 import android.icu.text.DecimalFormatSymbols
-import android.icu.text.RuleBasedNumberFormat
+import android.icu.text.MessageFormat
 import android.icu.util.ULocale
 
 /**
@@ -12,8 +12,11 @@ object Numbers {
     private val cache = HashMap<String, Format>()
 
     private class Format(tag: String) {
-        val words = RuleBasedNumberFormat(ULocale(tag.replace('-', '_')), RuleBasedNumberFormat.SPELLOUT)
-        val year = words.ruleSetNames.firstOrNull { it == "%spellout-numbering-year" }
+        private val plain = MessageFormat("{0,spellout}", ULocale(tag.replace('-', '_')))
+        // «nineteen eighty-seven». Donde no hay regla para los años, Android usa la normal.
+        private val year = MessageFormat("{0,spellout,%spellout-numbering-year}", ULocale(tag.replace('-', '_')))
+        fun words(n: Number): String = plain.format(arrayOf<Any>(n))
+        fun year(n: Number): String = year.format(arrayOf<Any>(n))
         val symbols: DecimalFormatSymbols = DecimalFormatSymbols.getInstance(ULocale(tag.replace('-', '_')))
         val decimal = symbols.decimalSeparator
         val number: Regex
@@ -36,9 +39,9 @@ object Numbers {
             if (n == null || digits.length > 12 || digits.length > 1 && digits[0] == '0') return@replace m.value
             val fraction = m.groupValues[2]
             when {
-                fraction.isNotEmpty() -> f.words.format("$digits.$fraction".toDouble())
-                f.year != null && whole.length == 4 && n in 1100..1999 -> f.words.format(n, f.year)
-                else -> f.words.format(n)
+                fraction.isNotEmpty() -> f.words("$digits.$fraction".toDouble())
+                whole.length == 4 && n in 1100..1999 -> f.year(n)
+                else -> f.words(n)
             }.replace("\u00AD", "") // el alemán trae guiones opcionales dentro de la palabra
         }
     }
