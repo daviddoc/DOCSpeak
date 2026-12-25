@@ -215,7 +215,7 @@ fun HomeScreen(state: UiState, actions: Actions) {
 @Composable
 private fun ToneChips(tone: Float, onTone: (Float) -> Unit) {
     FlowRow(
-        Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 4.dp),
+        Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal).padding(top = 4.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         listOf(R.string.tone_low to 0.9f, R.string.tone_original to 1f, R.string.tone_high to 1.1f).forEach { (label, x) ->

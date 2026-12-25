@@ -30,7 +30,7 @@
     <string name="no_voice_text">Escucha las muestras y descarga la que más te guste. Después funciona sin conexión.</string>
     <string name="see_voices">Ver las voces</string>
     <string name="voices">Voces</string>
-    <string name="voices_text">Todas son de España. Toca una instalada para usarla.</string>
+    <string name="voices_text">Escucha la muestra antes de descargar. Toca una instalada para usarla.</string>
     <string name="installed">Instaladas</string>
     <string name="available">Para descargar</string>
     <string name="in_use">En uso</string>
