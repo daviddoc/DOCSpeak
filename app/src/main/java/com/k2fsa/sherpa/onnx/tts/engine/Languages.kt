@@ -61,7 +61,7 @@ object Languages {
 
     /** Nombre del idioma para eSpeak, que es quien pronuncia en Kokoro. */
     fun espeak(tag: String): String = when (tag) {
-        "en-GB" -> "en-gb"; "pt-BR" -> "pt-br"; "pt-PT", "pt" -> "pt"
+        "en-GB" -> "en-gb-x-rp"; "pt-BR" -> "pt-br"; "pt-PT", "pt" -> "pt"
         else -> when (val f = family(tag)) { "en" -> "en-us"; "zh" -> ""; "no" -> "nb"; else -> f }
     }
 }
