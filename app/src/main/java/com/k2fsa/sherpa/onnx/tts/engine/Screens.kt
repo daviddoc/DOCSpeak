@@ -1,5 +1,6 @@
 package com.k2fsa.sherpa.onnx.tts.engine
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -128,6 +129,10 @@ class Actions(
 fun HomeScreen(state: UiState, actions: Actions) {
     var about by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf<VoiceInfo?>(null) }
+    changing?.let { v ->
+        LanguageScreen(v.family, { changing = null }) { changing = null; actions.onVoiceLanguage(v, it) }
+        return
+    }
     val side = InkTheme.spacing.screenHorizontal
     InkScreenScaffold(
         modifier = Modifier.imePadding(),
@@ -230,7 +235,6 @@ fun HomeScreen(state: UiState, actions: Actions) {
             )
         }
     }
-    changing?.let { v -> LanguageDialog(v.family, { changing = null }) { changing = null; actions.onVoiceLanguage(v, it) } }
     if (about) InkDialog(stringResource(R.string.about), { about = false }, dismissText = stringResource(R.string.close)) {
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
             Text("DOCSpeak ${state.version}", style = InkTheme.typography.title)
@@ -251,25 +255,41 @@ private fun LanguageChips(languages: List<String>, selected: String, onLanguage:
     }
 }
 
-/** Lista de idiomas con buscador. */
+/** Lista de idiomas con buscador, a pantalla completa. */
 @Composable
-fun LanguageDialog(selected: String?, onDismiss: () -> Unit, title: String = stringResource(R.string.language), onChoose: (String) -> Unit) {
+fun LanguageScreen(selected: String?, onDismiss: () -> Unit, note: String? = null, onChoose: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    InkDialog(title, onDismiss, dismissText = stringResource(R.string.close)) {
-        InkSearchBar(query, { query = it }, stringResource(R.string.search_language), clearContentDescription = stringResource(R.string.clear))
-        Spacer(Modifier.height(8.dp))
+    val side = InkTheme.spacing.screenHorizontal
+    BackHandler(onBack = onDismiss)
+    InkScreenScaffold(
+        modifier = Modifier.imePadding(),
+        topBar = {
+            Column {
+                InkPageHeader(
+                    title = stringResource(R.string.language), onBackClick = onDismiss,
+                    backContentDescription = stringResource(R.string.back), applyStatusBarPadding = true,
+                )
+                if (note != null) Text(note, style = InkTheme.typography.title, modifier = Modifier.padding(horizontal = side, vertical = 8.dp))
+                InkSearchBar(
+                    query, { query = it }, stringResource(R.string.search_language),
+                    Modifier.padding(horizontal = side, vertical = 8.dp), clearContentDescription = stringResource(R.string.clear),
+                )
+            }
+        },
+    ) { modifier ->
         val found = Languages.all.filter { Languages.plain(query.trim()) in Languages.plain(Languages.name(it)) }
-        Column(Modifier.fillMaxWidth().height(340.dp).verticalScroll(rememberScrollState())) {
-            if (found.isEmpty()) Text(stringResource(R.string.no_language), style = InkTheme.typography.subtitle, modifier = Modifier.padding(vertical = 12.dp))
+        Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = InkTheme.spacing.lg)) {
+            if (found.isEmpty()) Note(stringResource(R.string.no_language))
             found.forEach { l ->
                 Row(
-                    Modifier.fillMaxWidth().selectable(l == selected, role = Role.RadioButton) { onChoose(l) }.heightIn(min = 48.dp),
+                    Modifier.fillMaxWidth().selectable(l == selected, role = Role.RadioButton) { onChoose(l) }
+                        .heightIn(min = 52.dp).padding(horizontal = side),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(Languages.name(l), style = if (l == selected) InkTheme.typography.title else InkTheme.typography.body, modifier = Modifier.weight(1f))
+                    Text(Languages.name(l), style = InkTheme.typography.title, modifier = Modifier.weight(1f))
                     if (l == selected) InkBadge(stringResource(R.string.chosen))
                 }
-                InkHairlineDivider()
+                InkHairlineDivider(Modifier.padding(horizontal = side))
             }
         }
     }
@@ -330,6 +350,14 @@ private fun InkSlider(
 fun CatalogScreen(state: UiState, actions: Actions) {
     var deleting by remember { mutableStateOf<VoiceInfo?>(null) }
     var languages by remember { mutableStateOf(false) }
+    state.askLanguage?.let { v ->
+        LanguageScreen(null, { actions.onVoiceLanguage(v, v.lang) }, stringResource(R.string.ask_language, v.name)) { actions.onVoiceLanguage(v, it) }
+        return
+    }
+    if (languages) {
+        LanguageScreen(state.language, { languages = false }) { languages = false; actions.onLanguage(it) }
+        return
+    }
     val (mine, rest) = state.voices.partition { it.installed }
     val (engines, others) = rest.partition { it.voice.generic }
     InkScreenScaffold(
@@ -379,10 +407,6 @@ fun CatalogScreen(state: UiState, actions: Actions) {
                 Modifier.padding(horizontal = InkTheme.spacing.screenHorizontal, vertical = 8.dp),
             )
         }
-    }
-    if (languages) LanguageDialog(state.language, { languages = false }) { languages = false; actions.onLanguage(it) }
-    state.askLanguage?.let { v ->
-        LanguageDialog(null, { actions.onVoiceLanguage(v, v.lang) }, stringResource(R.string.ask_language, v.name)) { actions.onVoiceLanguage(v, it) }
     }
     deleting?.let { v ->
         InkDialog(

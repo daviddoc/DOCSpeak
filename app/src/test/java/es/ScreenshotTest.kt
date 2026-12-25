@@ -89,7 +89,7 @@ class ScreenshotTest {
     @Test fun english() {
         val s = state("piper_en-US_lessac_medium", language = "en")
         show("9 voces en ingles") { CatalogScreen(s.copy(sampleFailed = "piper_en-US_amy_medium"), Actions()) }
-        rule.onNodeWithText("Otros motores").performScrollTo()
+        rule.onNodeWithText("OTROS MOTORES").performScrollTo()
         shot("9b voces en ingles abajo")
     }
 
@@ -98,13 +98,13 @@ class ScreenshotTest {
     }
 
     @Test fun languageDialog() {
-        show("11 idiomas") { LanguageDialog("en", {}) {} }
+        show("11 idiomas") { LanguageScreen("en", {}) {} }
         rule.onNodeWithText("Inglés").assertExists()
     }
 
     @Test fun guide() {
         show("12 guia") { GuideScreen(Actions()) }
-        rule.onNodeWithText("Lo que no sirve").performScrollTo()
+        rule.onNodeWithText("LO QUE NO SIRVE").performScrollTo()
         shot("12b guia abajo")
     }
 
@@ -132,7 +132,7 @@ class ScreenshotTest {
         val text = "El CFIE abre a las 10:30."
         val es = Voices.catalog.first { it.id == "pocket_f" }
         val en = Voices.catalog.first { it.id == "piper_en-US_lessac_medium" }
-        assertEquals("El Cefie abre a las diez y media.", Engine.prepare(text, es, true))
+        assertEquals("El Cefie abre a las diez y treinta.", Engine.prepare(text, es, true))
         assertEquals(text, Engine.prepare(text, en, true))
     }
 

@@ -132,7 +132,7 @@ object Voices {
             val level = mapOf("high" to "alta", "medium" to "media", "low" to "baja", "x_low" to "muy baja")[quality]
             val label = name.replace('_', ' ').replaceFirstChar { it.uppercase() }
             VoiceInfo(
-                "piper_${lang}_${name}_$quality", if (repeated[lang to name]!! > 1) "$label, $level" else label,
+                "piper_${lang}_${name}_$quality", if (repeated[lang to name]!! > 1 && quality != "medium") "$label, $level" else label,
                 listOfNotNull(Languages.country(lang), "Calidad $level", if (speakers != "1") "$speakers voces" else null).joinToString(" · "),
                 mb.toInt(), "piper-$lang-$name-$quality".replace(Regex("[^A-Za-z0-9_-]"), "_"), Kind.PIPER,
                 Source.RawPiper("$PIPER_BASE$folder/$file", "$PIPER_BASE$folder/$file.json"),
