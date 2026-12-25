@@ -12,11 +12,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SherpaOnnxTtsEngine">
+        android:theme="@style/Theme.DOCSpeak">
         <activity
             android:name=".GetSampleText"
             android:exported="true"
-            android:theme="@style/Theme.SherpaOnnxTtsEngine">
+            android:theme="@style/Theme.DOCSpeak">
             <intent-filter>
                 <action android:name="android.speech.tts.engine.GET_SAMPLE_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -57,8 +57,9 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustResize"
             android:label="@string/app_name"
-            android:theme="@style/Theme.SherpaOnnxTtsEngine">
+            android:theme="@style/Theme.DOCSpeak">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -67,12 +68,6 @@
                 <action android:name="android.speech.tts.engine.CONFIGURE_ENGINE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
-        <activity
-            android:name=".ManageLanguagesActivity"
-            android:theme="@style/Theme.SherpaOnnxTtsEngine"
-            android:screenOrientation="portrait"
-            android:exported="true">
         </activity>
         <receiver
             android:name=".BootCompleteReceiver"

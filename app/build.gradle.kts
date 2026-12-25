@@ -12,15 +12,14 @@ android {
         applicationId = "es.doc.docspeak"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         vectorDrawables {
             useSupportLibrary = true
         }
 
         buildFeatures {
-            viewBinding = true
             buildConfig = true
             compose = true
         }
@@ -41,7 +40,7 @@ android {
 
     java {
         toolchain {
-            languageVersion.set(JavaLanguageVersion.of(11))
+            languageVersion.set(JavaLanguageVersion.of(17))
         }
     }
 
@@ -51,29 +50,31 @@ android {
             excludes += "**/sherpa-onnx/native/**"  //exclude desktop libraries
         }
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("robolectric.graphicsMode", "NATIVE"); it.maxHeapSize = "3g" }
+    }
     lint {
         disable += "MissingTranslation"
     }
 }
 
 dependencies {
-
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation(platform("androidx.compose:compose-bom:2023.08.00"))
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("com.google.android.material:material:1.9.0")
-    // Fix duplicate class errors, v1.13.8 is final version with espeak-ng, later version will break existing installations
+    implementation("androidx.compose.material:material-icons-core")
+    // v1.13.8 es la última con eSpeak NG incluido: las posteriores no leen las voces de Piper así
     implementation("com.github.k2-fsa:sherpa-onnx:v1.13.8") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
-    implementation("androidx.preference:preference:1.2.1")
-    implementation("com.github.woheller69:FreeDroidWarn:+")
-    implementation("org.jsoup:jsoup:1.22.1")
-    implementation ("androidx.work:work-runtime:2.10.2")
+    implementation("androidx.work:work-runtime-ktx:2.10.2")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

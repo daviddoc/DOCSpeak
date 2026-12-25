@@ -1,0 +1,86 @@
+package es
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.k2fsa.sherpa.onnx.tts.engine.*
+import com.k2fsa.sherpa.onnx.tts.engine.ink.InkDesignTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Dibuja las pantallas con datos de mentira y guarda las capturas en app/build/capturas. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-420dpi")
+class ScreenshotTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun state(vararg installed: String, active: String? = installed.firstOrNull()) = UiState(
+        voices = Voices.all.map { VoiceRow(it, it.id in installed, it.id == active, null) },
+        active = Voices.byId(active),
+        text = "Hola. Hoy es 25 de diciembre de 2026 y son las 10:30. ¿Qué te parece cómo leo?",
+        version = "1.2",
+    )
+
+    private fun show(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        rule.setContent { InkDesignTheme(darkTheme = dark, fontFamily = DocFont, content = content) }
+        shot(name)
+    }
+
+    private fun shot(name: String) {
+        val image = rule.onRoot().captureToImage().asAndroidBitmap()
+        val file = File("build/capturas/$name.png").apply { parentFile!!.mkdirs() }
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun home() {
+        show("1 principal claro") { HomeScreen(state("laura", "css10"), Actions()) }
+        rule.onNodeWithText("Cargar la voz al encender").performScrollTo()
+        shot("2 principal claro abajo")
+    }
+
+    @Test fun homeDark() = show("3 principal oscuro", dark = true) {
+        HomeScreen(state("alba").copy(isDefaultEngine = false, tone = 0.9f, playing = Player.TEXT), Actions())
+    }
+
+    @Test fun empty() = show("4 sin voces") { HomeScreen(state(), Actions()) }
+
+    @Test fun catalog() {
+        val chosen = mutableListOf<String>()
+        val s = state("laura", "css10")
+        val rows = s.voices.map {
+            when (it.voice.id) {
+                "alba" -> it.copy(progress = Progress(31L shl 20, 61L shl 20))
+                "sabina" -> it.copy(progress = Progress(0, 1, failed = true))
+                else -> it
+            }
+        }
+        show("5 voces oscuro", dark = true) {
+            CatalogScreen(s.copy(voices = rows, playing = "alejandro"), Actions(onChoose = { chosen += it.id }))
+        }
+        rule.onNodeWithText("Coqui").performClick()
+        assertEquals(listOf("css10"), chosen)
+        rule.onNodeWithContentDescription("Borrar Coqui").performClick()
+        rule.onNodeWithText("Cancelar").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-240dpi")
+    fun tablet() = show("6 tableta") { HomeScreen(state("laura"), Actions()) }
+
+    @Test fun phonemes() = assertEquals("la níña þeró el líьŕo", SpanishPhonemizer.encode("La niña cerró el libro"))
+}

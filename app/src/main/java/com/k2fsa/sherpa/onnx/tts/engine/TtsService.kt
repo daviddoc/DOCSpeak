@@ -2,171 +2,116 @@ package com.k2fsa.sherpa.onnx.tts.engine
 
 import android.media.AudioFormat
 import android.speech.tts.SynthesisCallback
-import com.k2fsa.sherpa.onnx.GenerationConfig
 import android.speech.tts.SynthesisRequest
 import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeechService
+import android.speech.tts.Voice
 import android.util.Log
-
+import java.util.Locale
 
 class TtsService : TextToSpeechService() {
-
-    // Member variables to hold state for the callback
-    private var currentPitch = 100f
-    private var currentSynthesisCallback: SynthesisCallback? = null
+    @Volatile
+    private var stopped = false
 
     override fun onCreate() {
-        Log.i(TAG, "onCreate tts service")
+        Prefs.migrate(this)
         super.onCreate()
-        val preferenceHelper = PreferenceHelper(this)
-        val language = preferenceHelper.getCurrentLanguage()
-        // see https://github.com/Miserlou/Android-SDK-Samples/blob/master/TtsEngine/src/com/example/android/ttsengine/RobotSpeakTtsService.java#L68
-        onLoadLanguage(language, "", "")
     }
 
-    override fun onDestroy() {
-        Log.i(TAG, "onDestroy tts service")
-        super.onDestroy()
+    // ---- Idioma: solo español. Se acepta cualquier país, pero la voz es de España.
+
+    override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int = when {
+        lang?.lowercase() !in setOf("spa", "es") -> TextToSpeech.LANG_NOT_SUPPORTED
+        Voices.installed(this).isEmpty() -> TextToSpeech.LANG_MISSING_DATA
+        country?.uppercase() in setOf("ESP", "ES") -> TextToSpeech.LANG_COUNTRY_AVAILABLE
+        else -> TextToSpeech.LANG_AVAILABLE
     }
 
-    // https://developer.android.com/reference/kotlin/android/speech/tts/TextToSpeechService#onislanguageavailable
-    override fun onIsLanguageAvailable(_lang: String?, _country: String?, _variant: String?): Int {
-        val lang = _lang ?: ""
-        return if (TtsEngine.getAvailableLanguages(this).contains(lang)) {
-            TextToSpeech.LANG_AVAILABLE
-        } else {
-            TextToSpeech.LANG_NOT_SUPPORTED
+    override fun onGetLanguage(): Array<String> = arrayOf("spa", "ESP", "")
+
+    override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
+        val result = onIsLanguageAvailable(lang, country, variant)
+        if (result >= TextToSpeech.LANG_AVAILABLE) preload(Voices.active(this))
+        return result
+    }
+
+    // ---- Voces: «DOCSpeak» es la elegida en la app; las demás se pueden escoger desde la app que lee.
+
+    override fun onGetVoices(): MutableList<Voice> {
+        val installed = Voices.installed(this)
+        if (installed.isEmpty()) return mutableListOf()
+        return (listOf(DEFAULT) + installed.map { it.name }).map {
+            Voice(it, Locale("es", "ES"), Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+        }.toMutableList()
+    }
+
+    override fun onGetDefaultVoiceNameFor(lang: String?, country: String?, variant: String?): String? =
+        if (onIsLanguageAvailable(lang, country, variant) >= TextToSpeech.LANG_AVAILABLE) DEFAULT else null
+
+    override fun onIsValidVoiceName(name: String?): Int =
+        if (find(name) != null) TextToSpeech.SUCCESS else TextToSpeech.ERROR
+
+    override fun onLoadVoice(name: String?): Int {
+        val v = find(name) ?: return TextToSpeech.ERROR
+        preload(v)
+        return TextToSpeech.SUCCESS
+    }
+
+    private fun find(name: String?): VoiceInfo? =
+        if (name.isNullOrEmpty() || name == DEFAULT) Voices.active(this)
+        else Voices.installed(this).firstOrNull { it.name == name }
+
+    private fun preload(v: VoiceInfo?) {
+        try {
+            if (v != null) Engine.load(this, v)
+        } catch (e: Throwable) {
+            Log.e(TAG, "No se ha podido cargar ${v?.id}", e)
         }
     }
 
-    override fun onGetLanguage(): Array<String> {  //returns language currently being used
-        return arrayOf(TtsEngine.lang!!, "", "")
-    }
+    // ---- Lectura
 
-    // https://developer.android.com/reference/kotlin/android/speech/tts/TextToSpeechService#onLoadLanguage(kotlin.String,%20kotlin.String,%20kotlin.String)
-    override fun onLoadLanguage(_lang: String?, _country: String?, _variant: String?): Int {
-        Log.i(TAG, "onLoadLanguage: $_lang, $_country")
-        val lang = _lang ?: ""
-        Migrate.renameModelFolder(this)   //Rename model folder if "old" structure
-        val preferenceHelper = PreferenceHelper(this)
-        return if (preferenceHelper.getCurrentLanguage().equals("")) {
-            TextToSpeech.LANG_MISSING_DATA
-        } else {
-            if (TtsEngine.getAvailableLanguages(this).contains(lang)) {
-                Log.i(TAG, "creating tts, lang :$lang")
-                TtsEngine.createTts(application, lang)
-                TextToSpeech.LANG_AVAILABLE
-            } else {
-                Log.i(TAG, "lang $lang not supported, tts engine lang: ${TtsEngine.lang}")
-                TextToSpeech.LANG_NOT_SUPPORTED
-            }
-        }
+    override fun onStop() {
+        stopped = true
     }
-
-    override fun onStop() {}
 
     override fun onSynthesizeText(request: SynthesisRequest?, callback: SynthesisCallback?) {
-        Log.i(TAG, "onSynthesizeText")
-        if (TtsEngine.tts == null || request == null || callback == null) {
+        if (request == null || callback == null) return
+        stopped = false
+        // Si la app que lee recuerda una voz ya borrada, se usa la elegida en DOCSpeak.
+        val v = find(request.voiceName) ?: Voices.active(this)
+        if (v == null) {
+            callback.error(TextToSpeech.ERROR_NOT_INSTALLED_YET)
             return
         }
-        val language = request.language
-        val country = request.country
-        val variant = request.variant
-        var pitch = 100f
-
-        val ret = onIsLanguageAvailable(language, country, variant)
-        if (ret == TextToSpeech.LANG_NOT_SUPPORTED) {
-            callback.error()
-            return
-        } else {
-            TtsEngine.createTts(application, language)
-        }
-
-        val preferenceHelper = PreferenceHelper(this)
-
-        if (preferenceHelper.applySystemSpeed()) {
-            pitch = request.pitch * 1.0f
-            TtsEngine.speed.value = request.speechRate / pitch  //divide by pitch to compensate for pitch adjustment performed in ttsCallback
-        }         // request.speechRate: System does not memorize different speeds for different languages
-
-        val text = TtsEngine.prepareText(request.charSequenceText.toString(), preferenceHelper)
-
-        val tts = TtsEngine.tts!!
-
-        callback.start(tts.sampleRate(), AudioFormat.ENCODING_PCM_16BIT, 1)
-
-        if (!SpanishNormalizer.hasSpeech(text)) {
+        try {
+            callback.start(Engine.load(this, v).sampleRate(), AudioFormat.ENCODING_PCM_16BIT, 1)
+            val obey = Prefs(this).obeyReader
+            Engine.speak(
+                this, request.charSequenceText?.toString().orEmpty(), v,
+                rate = if (obey) request.speechRate / 100f else 1f,
+                pitch = if (obey) request.pitch / 100f else 1f,
+            ) { !stopped && send(callback, Resampler.pcm16(it)) }
             callback.done()
-            return
+        } catch (e: Throwable) {
+            Log.e(TAG, "Error al leer con ${v.id}", e)
+            callback.error()
         }
-
-        // Store state in member variables so the function reference can access them
-        currentPitch = pitch
-        currentSynthesisCallback = callback
-
-        // FIX: Use a function reference (::ttsCallback) instead of an inline lambda.
-        // This forces the Kotlin compiler to generate the correct JNI signature: ([F)Ljava/lang/Integer;
-        tts.generateWithConfigAndCallback(
-            text = text,
-            config = GenerationConfig(sid = TtsEngine.speakerId.value, speed = TtsEngine.speed.value),
-            callback = ::ttsCallback,
-        )
-
-        callback.done()
-
-        // Clear state after synthesis is complete
-        currentSynthesisCallback = null
     }
 
-    // This MUST be a member function so we can use the ::ttsCallback reference
-    private fun ttsCallback(floatSamples: FloatArray): Int {
-        val cb = currentSynthesisCallback ?: return 0
-        val pitch = currentPitch
-
-        val samples: ByteArray
-
-        if (pitch != 100f) {   //if not default pitch, play samples faster or slower. Speed has already been compensated before generation, see above
-            val speedFactor = pitch / 100f
-            val newSampleCount = (floatSamples.size / speedFactor).toInt()
-            val newSamples = FloatArray(newSampleCount)
-
-            for (i in 0 until newSampleCount) {
-                newSamples[i] = floatSamples[(i * speedFactor).toInt()] * TtsEngine.volume.value
-            }
-            // Convert the modified FloatArray to ByteArray
-            samples = floatArrayToByteArray(newSamples)
-        } else {
-            // The floatSamples array is a fresh instance created by JNI for this callback,
-            // so modifying it in place is safe and avoids an extra allocation.
-            // Convert FloatArray to ByteArray
-            for (i in floatSamples.indices) {
-                floatSamples[i] *= TtsEngine.volume.value
-            }
-            samples = floatArrayToByteArray(floatSamples)
-        }
-
-        val maxBufferSize: Int = cb.maxBufferSize
+    private fun send(callback: SynthesisCallback, pcm: ByteArray): Boolean {
         var offset = 0
-        while (offset < samples.size) {
-            val bytesToWrite = Math.min(maxBufferSize, samples.size - offset)
-            cb.audioAvailable(samples, offset, bytesToWrite)
-            offset += bytesToWrite
+        val max = callback.maxBufferSize
+        while (offset < pcm.size) {
+            if (stopped) return false
+            val n = minOf(max, pcm.size - offset)
+            if (callback.audioAvailable(pcm, offset, n) != TextToSpeech.SUCCESS) return false
+            offset += n
         }
-
-        // 1 means to continue
-        // 0 means to stop
-        return 1
+        return true
     }
 
-    private fun floatArrayToByteArray(audio: FloatArray): ByteArray {
-        // byteArray is actually a ShortArray
-        val byteArray = ByteArray(audio.size * 2)
-        for (i in audio.indices) {
-            val sample = (audio[i] * 32767).toInt()
-            byteArray[2 * i] = sample.toByte()
-            byteArray[2 * i + 1] = (sample shr 8).toByte()
-        }
-        return byteArray
+    companion object {
+        const val DEFAULT = "DOCSpeak"
     }
 }

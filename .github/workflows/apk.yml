@@ -1,15 +1,30 @@
 name: APK
-# Solo a mano: compila la APK sin firmar y la deja como artefacto y en la versión indicada.
+# Solo a mano. «capturas»: prueba y dibuja las pantallas. «voces»: convierte y publica las voces propias.
+# «apk»: compila la APK sin firmar y la deja en un borrador de versión.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Etiqueta de la versión (p. ej. v1.0)"
+        description: "Etiqueta de la versión (p. ej. v1.2)"
         required: true
+      tarea:
+        description: "apk, capturas o voces"
+        default: apk
 permissions:
   contents: write
+env:
+  GH_TOKEN: "${{ github.token }}"
 jobs:
-  apk:
+  voces:
+    if: inputs.tarea == 'voces'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install onnx && python herramientas/voces.py salida
+      - run: gh release delete voces --yes || true
+      - run: gh release create voces salida/*.onnx salida/*.tokens.txt --prerelease --target "$GITHUB_SHA" --title "Voces para DOCSpeak" --notes-file VOCES.md
+  app:
+    if: inputs.tarea != 'voces'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +35,17 @@ jobs:
         run: |
           javac -encoding UTF-8 -d /tmp/o app/src/main/java/com/k2fsa/sherpa/onnx/tts/engine/SpanishNormalizer.java test/SpanishNormalizerTest.java
           java -Dfile.encoding=UTF-8 -cp /tmp/o SpanishNormalizerTest
-      - run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
-      - run: cp app/build/outputs/apk/release/*unsigned.apk DOCSpeak-sin-firmar.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: DOCSpeak-sin-firmar, path: DOCSpeak-sin-firmar.apk }
-      - env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Pruebas y capturas
+        id: pruebas
+        run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee registro.txt; exit ${PIPESTATUS[0]}
+      - name: Guardar capturas
+        if: always()
+        run: |
+          (cd app/build/capturas 2>/dev/null && zip -q "$GITHUB_WORKSPACE/capturas.zip" *.png) || true
+          find app/build/test-results -name "*.xml" | head -5 | xargs -r cat > informe.txt || true
+          gh release delete capturas --yes --cleanup-tag || true
+          gh release create capturas $(ls capturas.zip registro.txt informe.txt 2>/dev/null) --draft --target "$GITHUB_SHA" --title "Capturas de prueba"
+      - if: inputs.tarea == 'apk'
+        run: ./gradlew --no-daemon assembleRelease && cp app/build/outputs/apk/release/*unsigned.apk DOCSpeak-sin-firmar.apk
+      - if: inputs.tarea == 'apk'
         run: gh release create "${{ inputs.version }}" DOCSpeak-sin-firmar.apk --draft --target "$GITHUB_SHA" --title "DOCSpeak ${{ inputs.version }}"
