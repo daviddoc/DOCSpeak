@@ -125,7 +125,8 @@ object ModelFiles {
     fun isArchive(name: String) = listOf(".tar.bz2", ".tbz2", ".tar.gz", ".tgz", ".tar", ".zip").any { name.lowercase().endsWith(it) }
 
     /** Descomprime sin guardar antes el paquete. Todo queda en [dir], sin salirse de ella. */
-    fun extract(input: InputStream, name: String, dir: File, cancelled: () -> Boolean) {
+    fun extract(source: InputStream, name: String, dir: File, cancelled: () -> Boolean) {
+        val input = source.buffered(256 * 1024) // bzip2 lee byte a byte: sin búfer tarda minutos
         val n = name.lowercase()
         val archive: ArchiveInputStream<out ArchiveEntry> = when {
             n.endsWith(".zip") -> ZipArchiveInputStream(input)

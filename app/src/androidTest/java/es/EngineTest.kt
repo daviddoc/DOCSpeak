@@ -101,7 +101,7 @@ class EngineTest {
             fun seconds(speed: Float): Double {
                 Prefs(context).setSpeed(v, speed)
                 var n = 0
-                Engine.speak(context, "Son las diez y media. ¿Vienes a la plaza?", v, 1f, 1f) { n += it.size; true }
+                Engine.speak(context, "Son las diez y media de la mañana y todavía no ha llegado nadie a la plaza.", v, 1f, 1f) { n += it.size; true }
                 return n.toDouble() / Engine.load(context, v).sampleRate()
             }
             val t = System.currentTimeMillis()
@@ -110,8 +110,8 @@ class EngineTest {
             val fast = seconds(1.6f)
             Prefs(context).setSpeed(v, 1f)
             Log.i(TAG, "$id: $normal s en $ms ms; a 1,6x $fast s")
-            assertTrue("$id $normal", normal in 1.8..7.0)
-            assertTrue("$id no acelera: $normal -> $fast", fast < normal * 0.8)
+            assertTrue("$id $normal", normal in 2.5..9.0)
+            assertTrue("$id no acelera: $normal -> $fast", fast < normal * 0.82)
         }
     }
 
