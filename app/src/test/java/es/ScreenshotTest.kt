@@ -1,14 +1,12 @@
 package es
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.k2fsa.sherpa.onnx.tts.engine.*
@@ -43,7 +41,10 @@ class ScreenshotTest {
     }
 
     private fun shot(name: String) {
-        val image = rule.onRoot().captureToImage().asAndroidBitmap()
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(image)) }
         val file = File("build/capturas/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
