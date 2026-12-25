@@ -89,7 +89,7 @@ class ScreenshotTest {
     @Test fun english() {
         val s = state("piper_en-US_lessac_medium", language = "en")
         show("9 voces en ingles") { CatalogScreen(s.copy(sampleFailed = "piper_en-US_amy_medium"), Actions()) }
-        rule.onNodeWithText("OTROS MOTORES").performScrollTo()
+        rule.onNodeWithText("Importar un modelo").performScrollTo()
         shot("9b voces en ingles abajo")
     }
 
@@ -104,7 +104,7 @@ class ScreenshotTest {
 
     @Test fun guide() {
         show("12 guia") { GuideScreen(Actions()) }
-        rule.onNodeWithText("LO QUE NO SIRVE").performScrollTo()
+        rule.onNodeWithText("Archivos .pth", substring = true).performScrollTo()
         shot("12b guia abajo")
     }
 
